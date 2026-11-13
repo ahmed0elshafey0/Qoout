@@ -1,0 +1,39 @@
+<resources>
+    <style name="QooutWidgetPrayerItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:layoutDirection">rtl</item>
+    </style>
+    <style name="QooutWidgetPrayerName">
+        <item name="android:fontFamily">@font/cairo</item>
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">right|center_vertical</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textDirection">rtl</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="QooutWidgetPrayerTime">
+        <item name="android:fontFamily">@font/cairo</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">left|center_vertical</item>
+        <item name="android:textColor">#E7D3AD</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textDirection">ltr</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <style name="QooutWidgetPrayerDivider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:background">#203B2F</item>
+    </style>
+</resources>

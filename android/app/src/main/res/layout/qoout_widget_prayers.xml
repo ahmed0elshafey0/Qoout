@@ -1,0 +1,96 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_prayer_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/qoout_widget_background"
+    android:orientation="vertical"
+    android:layoutDirection="rtl"
+    android:gravity="top"
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp"
+    android:paddingTop="5dp"
+    android:paddingBottom="4dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="مواقيت الصلاة"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:fontFamily="@font/cairo" />
+        <TextView
+            android:id="@+id/widget_prayer_date"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="left|center_vertical"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="مواقيت اليوم"
+            android:textColor="#E7D3AD"
+            android:textSize="8sp"
+            android:textDirection="rtl"
+            android:includeFontPadding="false"
+            android:fontFamily="@font/cairo" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_prayer_next"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:background="@drawable/qoout_widget_pill"
+        android:gravity="center"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
+        android:paddingStart="3dp"
+        android:paddingEnd="3dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="الصلاة القادمة · حدّد موقعك داخل التطبيق"
+        android:textColor="#E7D3AD"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textDirection="rtl"
+        android:includeFontPadding="false"
+        android:fontFamily="@font/cairo" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="2dp"
+        android:orientation="vertical">
+        <LinearLayout style="@style/QooutWidgetPrayerItem">
+            <TextView android:id="@+id/widget_prayer_fajr_label" style="@style/QooutWidgetPrayerName" android:text="الفجر" />
+            <TextView android:id="@+id/widget_prayer_fajr" style="@style/QooutWidgetPrayerTime" android:text="—" />
+        </LinearLayout>
+        <View style="@style/QooutWidgetPrayerDivider" />
+        <LinearLayout style="@style/QooutWidgetPrayerItem">
+            <TextView android:id="@+id/widget_prayer_dhuhr_label" style="@style/QooutWidgetPrayerName" android:text="الظهر" />
+            <TextView android:id="@+id/widget_prayer_dhuhr" style="@style/QooutWidgetPrayerTime" android:text="—" />
+        </LinearLayout>
+        <View style="@style/QooutWidgetPrayerDivider" />
+        <LinearLayout style="@style/QooutWidgetPrayerItem">
+            <TextView android:id="@+id/widget_prayer_asr_label" style="@style/QooutWidgetPrayerName" android:text="العصر" />
+            <TextView android:id="@+id/widget_prayer_asr" style="@style/QooutWidgetPrayerTime" android:text="—" />
+        </LinearLayout>
+        <View style="@style/QooutWidgetPrayerDivider" />
+        <LinearLayout style="@style/QooutWidgetPrayerItem">
+            <TextView android:id="@+id/widget_prayer_maghrib_label" style="@style/QooutWidgetPrayerName" android:text="المغرب" />
+            <TextView android:id="@+id/widget_prayer_maghrib" style="@style/QooutWidgetPrayerTime" android:text="—" />
+        </LinearLayout>
+        <View style="@style/QooutWidgetPrayerDivider" />
+        <LinearLayout style="@style/QooutWidgetPrayerItem">
+            <TextView android:id="@+id/widget_prayer_isha_label" style="@style/QooutWidgetPrayerName" android:text="العشاء" />
+            <TextView android:id="@+id/widget_prayer_isha" style="@style/QooutWidgetPrayerTime" android:text="—" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

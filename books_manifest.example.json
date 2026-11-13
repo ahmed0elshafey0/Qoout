@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-10T00:00:00Z",
+  "metadata": {
+    "archive": "books_metadata.zip",
+    "driveFileId": "1fOw3hjkI_pJjWJOryptprC0SKYNrdc8q"
+  },
+  "groups": {
+    "forties": [
+      {
+        "id": "nawawi40",
+        "archive": "nawawi40.zip",
+        "driveFileId": "1sKLHyRqQ--VtCthQZI2o3UFbByaAbi0T"
+      },
+      {
+        "id": "qudsi40",
+        "archive": "qudsi40.zip",
+        "driveFileId": "1yX7xgP1ABKWj49N2IPS0BCDm2J4rHpUt"
+      },
+      {
+        "id": "shahwaliullah40",
+        "archive": "shahwaliullah40.zip",
+        "driveFileId": "1wYvk0uHn2KusakH8ljXmn54-4VwlKYbm"
+      }
+    ],
+    "other_books": [
+      {
+        "id": "aladab_almufrad",
+        "archive": "aladab_almufrad.zip",
+        "driveFileId": "1D4-nsD9vdlp3jwiQCvxt2rHvJlCBJA8_"
+      },
+      {
+        "id": "bulugh_almaram",
+        "archive": "bulugh_almaram.zip",
+        "driveFileId": "1zbXr_N2ha6rNcOdXGRpROFz6zamScm0F"
+      },
+      {
+        "id": "mishkat_almasabih",
+        "archive": "mishkat_almasabih.zip",
+        "driveFileId": "1Y_TL4XdunwRS1PoIEfRovnU2-_IO2Xaf"
+      },
+      {
+        "id": "riyad_assalihin",
+        "archive": "riyad_assalihin.zip",
+        "driveFileId": "16M12JWcdgrIcGG65olVDoLvHgw_IXuTA"
+      },
+      {
+        "id": "shamail_muhammadiyah",
+        "archive": "shamail_muhammadiyah.zip",
+        "driveFileId": "1a4Rm0jyI_WWWcSSRJQOJUvDgtHcY3h5Q"
+      }
+    ],
+    "the_9_books": [
+      {
+        "id": "abudawud",
+        "archive": "abudawud.zip",
+        "driveFileId": "1fq6VQntMbtEmr_X12HqblRo9a9pZ7Ohv"
+      },
+      {
+        "id": "ahmed",
+        "archive": "ahmed.zip",
+        "driveFileId": "1W62A7IwkPql2m4gaYiC5ku0LLrljDaKv"
+      },
+      {
+        "id": "bukhari",
+        "archive": "bukhari.zip",
+        "driveFileId": "1TAfduImOdTZVlXb0bi0rZj56N54jkT8y"
+      },
+      {
+        "id": "darimi",
+        "archive": "darimi.zip",
+        "driveFileId": "18A75lrCAbWQGhpBM5KkcfcMUBWw8lAyK"
+      },
+      {
+        "id": "ibnmajah",
+        "archive": "ibnmajah.zip",
+        "driveFileId": "16gBkkpiUibAVw34TNGm3aH9T0nf2i95e"
+      },
+      {
+        "id": "malik",
+        "archive": "malik.zip",
+        "driveFileId": "1qfGIwNJIT2kXUkGNR43FEOSU2QgfhdY9"
+      },
+      {
+        "id": "muslim",
+        "archive": "muslim.zip",
+        "driveFileId": "1J0jUl-JCTOpdPmax05U1NhPDwFu0q9Ms"
+      },
+      {
+        "id": "nasai",
+        "archive": "nasai.zip",
+        "driveFileId": "1T5lARSTSFOIPElpZcEHPO8Xt6ij0wVio"
+      },
+      {
+        "id": "tirmidhi",
+        "archive": "tirmidhi.zip",
+        "driveFileId": "1WAjJo_YXrIJiH8whXsZaHCJkHQhFc-X5"
+      }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path name="qoout_update_apks_internal" path="qoout_updates/" />
+    <cache-path name="qoout_update_apks_legacy" path="qoout_updates/" />
+    <cache-path name="qoout_share_images" path="qoout_share/" />
+    <external-files-path name="qoout_update_downloads" path="Download/" />
+</paths>

@@ -1,0 +1,121 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_hadith_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/qoout_widget_background"
+    android:orientation="vertical"
+    android:layoutDirection="rtl"
+    android:gravity="top"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="حديث اليوم"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold"
+        android:fontFamily="@font/cairo" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/qoout_widget_pill"
+            android:paddingLeft="9dp"
+            android:paddingRight="9dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:text="قُوت"
+            android:textColor="#E7D3AD"
+            android:textSize="10sp"
+            android:textStyle="bold"
+        android:fontFamily="@font/cairo" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_hadith_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="11dp"
+        android:ellipsize="end"
+        android:gravity="right"
+        android:maxLines="5"
+        android:text="سيظهر حديث اليوم هنا بعد تحديث بيانات قُوت"
+        android:textColor="#BDE4C9"
+        android:textDirection="rtl"
+        android:includeFontPadding="false"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/cairo" />
+
+    <TextView
+        android:id="@+id/widget_hadith_explanation_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="9dp"
+        android:gravity="right"
+        android:text="شرح الحديث"
+        android:textColor="#E7D3AD"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/cairo" />
+
+    <TextView
+        android:id="@+id/widget_hadith_explanation"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:gravity="right"
+        android:maxLines="3"
+        android:text=""
+        android:textColor="#FFFFFF"
+        android:textDirection="rtl"
+        android:includeFontPadding="false"
+        android:textSize="10sp"
+        android:fontFamily="@font/cairo" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="9dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl">
+        <TextView
+            android:id="@+id/widget_hadith_grade"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/qoout_widget_pill"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:text="صحيح"
+            android:textColor="#E7D3AD"
+            android:textSize="9sp"
+            android:textStyle="bold"
+        android:fontFamily="@font/cairo" />
+        <TextView
+            android:id="@+id/widget_hadith_reference"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:gravity="start|center_vertical"
+            android:maxLines="1"
+            android:text="حديث اليوم"
+            android:textColor="#C8D9CE"
+            android:textSize="9sp"
+            android:textDirection="rtl"
+        android:includeFontPadding="false"
+        android:fontFamily="@font/cairo" />
+    </LinearLayout>
+</LinearLayout>

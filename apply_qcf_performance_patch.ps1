@@ -1,0 +1,643 @@
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $projectRoot
+
+function Get-FlutterExecutable {
+    $command = Get-Command flutter -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+    $defaultFlutter = 'C:\src\flutter\bin\flutter.bat'
+    if (Test-Path $defaultFlutter) { return $defaultFlutter }
+    throw 'Flutter was not found in PATH or C:\src\flutter\bin\flutter.bat.'
+}
+
+function Write-Utf8NoBom([string]$Path, [string]$Content) {
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Path, $Content, $encoding)
+}
+
+function Find-CachedQcfPackage {
+    $cacheRoots = @()
+    if ($env:PUB_CACHE) { $cacheRoots += $env:PUB_CACHE }
+    if ($env:LOCALAPPDATA) { $cacheRoots += (Join-Path $env:LOCALAPPDATA 'Pub\Cache') }
+    if ($env:APPDATA) { $cacheRoots += (Join-Path $env:APPDATA 'Pub\Cache') }
+
+    foreach ($cacheRoot in ($cacheRoots | Select-Object -Unique)) {
+        $candidate = Join-Path $cacheRoot 'hosted\pub.dev\qcf_quran-0.0.5'
+        if (Test-Path (Join-Path $candidate 'lib\qcf_quran.dart')) {
+            return $candidate
+        }
+    }
+    return $null
+}
+
+# Replace one complete top-level Dart function. This locates the function body
+# after the closing parameter list and balances its braces; it deliberately does
+# not use a line-based regex (which previously stopped at the `}` of `}) {` in
+# named-parameter declarations and left an orphan `) {` in the generated file).
+function Replace-DartFunction {
+    param(
+        [string]$Source,
+        [string]$FunctionName,
+        [string]$Replacement
+    )
+
+    $pattern = '(?m)^(?:String|int)\s+' + [regex]::Escape($FunctionName) + '\s*\('
+    $match = [regex]::Match($Source, $pattern)
+    if (-not $match.Success) {
+        throw "Could not find Dart function '$FunctionName'."
+    }
+
+    $bodyMarker = $Source.IndexOf(') {', $match.Index, [System.StringComparison]::Ordinal)
+    if ($bodyMarker -lt 0) {
+        throw "Could not locate the body of Dart function '$FunctionName'."
+    }
+    $bodyOpen = $bodyMarker + 2
+    $depth = 0
+    $bodyEnd = -1
+
+    for ($i = $bodyOpen; $i -lt $Source.Length; $i++) {
+        $character = $Source[$i]
+        if ($character -eq '{') {
+            $depth++
+        } elseif ($character -eq '}') {
+            $depth--
+            if ($depth -eq 0) {
+                $bodyEnd = $i
+                break
+            }
+        }
+    }
+
+    if ($bodyEnd -lt 0) {
+        throw "Could not find the closing brace for Dart function '$FunctionName'."
+    }
+
+    return $Source.Substring(0, $match.Index) + $Replacement + $Source.Substring($bodyEnd + 1)
+}
+
+$flutterExecutable = Get-FlutterExecutable
+$packageRoot = Join-Path $projectRoot 'packages\qcf_quran'
+$packageSource = Join-Path $packageRoot 'lib\qcf_quran.dart'
+$pageViewSource = Join-Path $packageRoot 'lib\src\quran_pageview.dart'
+$pageRendererSource = Join-Path $packageRoot 'lib\src\qcf_page.dart'
+$pubspecPath = Join-Path $projectRoot 'pubspec.yaml'
+
+# Always rebuild the local fork from the pristine hosted package before patching.
+# This also repairs an already-created local fork if a previous patch attempt was
+# interrupted or generated malformed Dart code.
+$cachedPackage = Find-CachedQcfPackage
+if (-not $cachedPackage) {
+    Write-Host 'Resolving qcf_quran 0.0.5 from pub.dev...' -ForegroundColor Cyan
+    $pubspecText = Get-Content -LiteralPath $pubspecPath -Raw -Encoding UTF8
+    $pubspecText = [regex]::Replace(
+        $pubspecText,
+        '(?m)^  qcf_quran:\s*\r?\n\s+path:\s+packages/qcf_quran\s*$',
+        '  qcf_quran: ^0.0.5',
+        1
+    )
+    Write-Utf8NoBom $pubspecPath $pubspecText
+    & $flutterExecutable pub get
+    if ($LASTEXITCODE -ne 0) { throw "flutter pub get failed ($LASTEXITCODE)." }
+    $cachedPackage = Find-CachedQcfPackage
+}
+
+if (-not $cachedPackage) {
+    throw 'qcf_quran 0.0.5 was not found in the Pub cache after flutter pub get.'
+}
+
+if (Test-Path $packageRoot) {
+    Remove-Item -LiteralPath $packageRoot -Recurse -Force
+}
+New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
+
+foreach ($entry in @('lib', 'assets')) {
+    $source = Join-Path $cachedPackage $entry
+    if (Test-Path $source) {
+        $destination = Join-Path $packageRoot $entry
+        New-Item -ItemType Directory -Path $destination -Force | Out-Null
+        Copy-Item -Path (Join-Path $source '*') -Destination $destination -Recurse -Force
+    }
+}
+foreach ($entry in @('pubspec.yaml', 'LICENSE')) {
+    $source = Join-Path $cachedPackage $entry
+    if (Test-Path $source) {
+        Copy-Item -LiteralPath $source -Destination $packageRoot -Force
+    }
+}
+
+if (-not (Test-Path $packageSource) -or -not (Test-Path $pageViewSource) -or -not (Test-Path $pageRendererSource)) {
+    throw 'The local qcf_quran package is incomplete; expected source files were not found.'
+}
+
+$sourceText = Get-Content -LiteralPath $packageSource -Raw -Encoding UTF8
+if ($sourceText -match '_qooutVerseIndex') {
+    throw 'Unexpected state: local qcf_quran was not reset to the pristine hosted source.'
+}
+
+$indexBlock = @'
+/// Qoout performance index: keeps all public qcf_quran methods/signatures intact.
+int _qooutVerseKey(int surahNumber, int verseNumber) =>
+    surahNumber * 1000 + verseNumber;
+
+late final Map<int, dynamic> _qooutVerseIndex = <int, dynamic>{
+  for (final row in quranText)
+    _qooutVerseKey(
+      (row['surah_number'] as num).toInt(),
+      (row['verse_number'] as num).toInt(),
+    ): row,
+};
+
+late final Map<int, int> _qooutPageIndex = <int, int>{
+  for (var pageIndex = 0; pageIndex < pageData.length; pageIndex++)
+    for (final range in pageData[pageIndex])
+      for (
+        var ayah = (range['start'] as num).toInt();
+        ayah <= (range['end'] as num).toInt();
+        ayah++
+      )
+        _qooutVerseKey((range['surah'] as num).toInt(), ayah): pageIndex + 1,
+};
+
+'@
+
+$insertPattern = '(?m)^List getPageData\(int pageNumber\) \{'
+if (-not [regex]::IsMatch($sourceText, $insertPattern)) {
+    throw 'Could not find the qcf_quran insertion point for indexed lookups.'
+}
+$sourceText = [regex]::Replace(
+    $sourceText,
+    $insertPattern,
+    [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $indexBlock + $m.Value },
+    1
+)
+
+$newPageNumber = @'
+int getPageNumber(int surahNumber, int verseNumber) {
+  if (surahNumber > 114 || surahNumber <= 0) {
+    throw "No Surah found with given surahNumber";
+  }
+  final page = _qooutPageIndex[_qooutVerseKey(surahNumber, verseNumber)];
+  if (page == null) throw "Invalid verse number.";
+  return page;
+}
+'@
+$newVerse = @'
+String getVerse(
+  int surahNumber,
+  int verseNumber, {
+  bool verseEndSymbol = false,
+}) {
+  final row = _qooutVerseIndex[_qooutVerseKey(surahNumber, verseNumber)];
+  final verse = row == null ? '' : (row['content']?.toString() ?? '');
+  if (verse.isEmpty) {
+    throw "No verse found with given surahNumber and verseNumber.\n\n";
+  }
+  return verse + (verseEndSymbol ? getVerseEndSymbol(verseNumber) : "");
+}
+'@
+$newVerseQcf = @'
+String getVerseQCF(
+  int surahNumber,
+  int verseNumber, {
+  bool verseEndSymbol = true,
+}) {
+  final row = _qooutVerseIndex[_qooutVerseKey(surahNumber, verseNumber)];
+  final qcfData = row == null ? '' : (row['qcfData']?.toString() ?? '');
+  if (qcfData.isEmpty) {
+    throw "No verse found with given surahNumber and verseNumber.\n\n";
+  }
+  if (verseEndSymbol) return qcfData;
+  final endsWithNewline = qcfData.endsWith('\n');
+  return qcfData.substring(
+    0,
+    qcfData.length - (endsWithNewline ? 2 : 1),
+  );
+}
+'@
+$newVerseNumberQcf = @'
+String getVerseNumberQCF(
+  int surahNumber,
+  int verseNumber, {
+  bool verseEndSymbol = true,
+}) {
+  final row = _qooutVerseIndex[_qooutVerseKey(surahNumber, verseNumber)];
+  final qcfData = row == null ? '' : (row['qcfData']?.toString() ?? '');
+  if (qcfData.isEmpty) {
+    throw "No verse found with given surahNumber and verseNumber.\n\n";
+  }
+  final endsWithNewline = qcfData.endsWith('\n');
+  return endsWithNewline
+      ? qcfData.substring(qcfData.length - 2, qcfData.length - 1)
+      : qcfData.substring(qcfData.length - 1);
+}
+'@
+
+$sourceText = Replace-DartFunction -Source $sourceText -FunctionName 'getPageNumber' -Replacement $newPageNumber
+$sourceText = Replace-DartFunction -Source $sourceText -FunctionName 'getVerse' -Replacement $newVerse
+$sourceText = Replace-DartFunction -Source $sourceText -FunctionName 'getVerseQCF' -Replacement $newVerseQcf
+$sourceText = Replace-DartFunction -Source $sourceText -FunctionName 'getVerseNumberQCF' -Replacement $newVerseNumberQcf
+
+if ($sourceText -notmatch 'late final Map<int, dynamic> _qooutVerseIndex' -or
+    ([regex]::Matches($sourceText, '_qooutVerseIndex\[_qooutVerseKey')).Count -lt 3 -or
+    $sourceText -notmatch '_qooutPageIndex\[_qooutVerseKey') {
+    throw 'QCF indexed-lookup patch could not be verified.'
+}
+Write-Utf8NoBom $packageSource $sourceText
+
+# Cache one adjacent viewport so the next page's RichText layout and QCF font
+# are prepared before the finger reaches it. Start drag tracking at pointer-down
+# and retain page snapping for predictable one-page turns.
+$pageSourceText = Get-Content -LiteralPath $pageViewSource -Raw -Encoding UTF8
+# DragStartBehavior is declared in Flutter's gestures library, not material.dart.
+# Add the import to the freshly copied upstream source before using it below.
+if ($pageSourceText -notmatch "(?m)^import 'package:flutter/gestures\.dart';\s*$") {
+    $withGesturesImport = [regex]::Replace(
+        $pageSourceText,
+        "(?m)^import 'package:flutter/material\.dart';\s*$",
+        "import 'package:flutter/gestures.dart';`r`nimport 'package:flutter/material.dart';",
+        1
+    )
+    if ($withGesturesImport -eq $pageSourceText) {
+        throw 'Could not add the Flutter gestures import required by DragStartBehavior.'
+    }
+    $pageSourceText = $withGesturesImport
+}
+if ($pageSourceText -notmatch "(?m)^import 'package:flutter/gestures\.dart';\s*$") {
+    throw 'Flutter gestures import was not added to quran_pageview.dart.'
+}
+if ($pageSourceText -notmatch 'allowImplicitScrolling:\s*true') {
+    $pageSourceText = [regex]::Replace(
+        $pageSourceText,
+        '(?m)^(\s*)controller: _controller,\s*$',
+        '$1controller: _controller,' + "`r`n" + '$1allowImplicitScrolling: true,' + "`r`n" + '$1dragStartBehavior: DragStartBehavior.down,' + "`r`n" + '$1pageSnapping: true,',
+        1
+    )
+    if ($pageSourceText -notmatch 'allowImplicitScrolling:\s*true' -or
+        $pageSourceText -notmatch 'dragStartBehavior:\s*DragStartBehavior\.down' -or
+        $pageSourceText -notmatch 'pageSnapping:\s*true') {
+        throw 'Could not apply the lightweight swipe configuration in PageviewQuran.'
+    }
+    Write-Utf8NoBom $pageViewSource $pageSourceText
+}
+
+# Remove the nested vertical scrolling widgets from each QCF page. The old
+# Scrollbar -> SingleChildScrollView -> shrink-wrapped ListView stack installed
+# multiple vertical drag recognizers inside the horizontal PageView. That made
+# finger swipes compete in the gesture arena and could stall page-following,
+# even though direct page jumps were fast. The page scroll containers are
+# removed; the verse-rendering strategy is replaced below with Skoon's approach.
+$rendererText = Get-Content -LiteralPath $pageRendererSource -Raw -Encoding UTF8
+$mediaPattern = '(?m)^\s*final screenSize = MediaQuery\.of\(context\)\.size;\r?\n\s*final isPortrait =\s*\r?\n\s*MediaQuery\.of\(context\)\.orientation == Orientation\.portrait;'
+$mediaReplacement = @'
+    final screenSize = MediaQuery.of(context).size;
+    final isPortrait =
+        MediaQuery.of(context).orientation == Orientation.portrait;
+    // Match the requested 1.2 cm top clearance against the measured 15.5 cm
+    // screen long side. This ratio adapts to logical DPI and display resolution.
+    final screenLongSide = isPortrait ? screenSize.height : screenSize.width;
+    final qooutTopClearance = screenLongSide * (1.2 / 15.5);
+'@
+$rendererTextWithClearance = [regex]::Replace($rendererText, $mediaPattern, $mediaReplacement, 1)
+if ($rendererTextWithClearance -eq $rendererText) {
+    throw 'Could not add the responsive 1.2 cm Mushaf top clearance.'
+}
+$rendererText = $rendererTextWithClearance
+if ($rendererText -match 'Scrollbar\s*\(\s*child:\s*SingleChildScrollView') {
+    $layoutStart = $rendererText.IndexOf('    return Stack(', [System.StringComparison]::Ordinal)
+    if ($layoutStart -lt 0) {
+        throw 'Could not locate the QCF page layout to remove nested scroll views.'
+    }
+    $methodEndMatch = [regex]::Match($rendererText.Substring($layoutStart), '\r?\n  }\r?\n}')
+    if (-not $methodEndMatch.Success) {
+        throw 'Could not locate the end of QcfPage.build while optimizing swipe gestures.'
+    }
+    $methodEnd = $layoutStart + $methodEndMatch.Index
+    $layoutEnd = $rendererText.LastIndexOf('    );', $methodEnd, [System.StringComparison]::Ordinal)
+    if ($layoutEnd -lt $layoutStart) {
+        throw 'Could not locate the QCF page layout closing expression.'
+    }
+    $layoutEnd += '    );'.Length
+    $newLayout = @'
+    return RepaintBoundary(
+      child: SizedBox(
+        height: screenSize.height,
+        width: screenSize.width,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: EdgeInsets.only(top: qooutTopClearance),
+              child: Text.rich(
+              TextSpan(children: verseSpans),
+              locale: const Locale("ar"),
+              textAlign: TextAlign.center,
+              textDirection: TextDirection.rtl,
+              style: TextStyle(
+                fontFamily: pageFont,
+                package: 'qcf_quran',
+                fontSize: isPortrait
+                    ? baseFontSize
+                    : (pageNumber == 1 || pageNumber == 2)
+                        ? 20 * sp
+                        : baseFontSize - (17 * sp),
+                color: theme.verseTextColor,
+                height: isPortrait
+                    ? (pageNumber == 1 || pageNumber == 2)
+                        ? 2.2 * h
+                        : theme.verseHeight * h
+                    : (pageNumber == 1 || pageNumber == 2)
+                        ? 4 * h
+                        : 4 * h,
+                letterSpacing: theme.letterSpacing,
+                wordSpacing: theme.wordSpacing,
+              ),
+            ),
+          ),
+          ),
+        ),
+      ),
+    );
+'@
+    $rendererText = $rendererText.Substring(0, $layoutStart) + $newLayout + $rendererText.Substring($layoutEnd)
+    Write-Utf8NoBom $pageRendererSource $rendererText
+}
+
+# Copy Skoon's actual QCF rendering strategy, not just its spacing tweak.
+# Skoon renders each ayah's complete qcfData as one contiguous run. In qcf_quran,
+# verseEndSymbol:true returns that same complete qcfData (ayah-end glyph and
+# any stored line break included). The previous patch incorrectly used
+# verseEndSymbol:false and then appended the marker as a separate child span;
+# that is not the way Skoon does it and can change where the next ayah wraps.
+# Skoon also strips ordinary U+0020 spaces and inserts U+200A only at the
+# beginning of EACH page/surah range (v == start), not just ranges[0].
+$verseLogicMarker = '        // Verse Number Logic'
+$verseLogicMatches = [regex]::Matches($rendererText, [regex]::Escape($verseLogicMarker))
+if ($verseLogicMatches.Count -eq 1) {
+    $verseLogicIndex = $verseLogicMatches[0].Index
+} else {
+    # Compatible fallback for package revisions which remove this comment.
+    $fallbackMarker = [regex]::Match($rendererText, '(?m)^\s*final verseBgColor\s*=')
+    if (-not $fallbackMarker.Success) {
+        throw "Could not locate the QCF per-verse rendering section (comment matches: $($verseLogicMatches.Count))."
+    }
+    $fallbackLineEnd = $rendererText.IndexOf("`n", $fallbackMarker.Index)
+    if ($fallbackLineEnd -lt 0) { throw 'Could not locate the end of final verseBgColor declaration.' }
+    $verseLogicIndex = $fallbackLineEnd + 1
+}
+$verseAddPattern = 'verseSpans\s*\.\s*add\s*\('
+$verseAddMatches = [regex]::Matches($rendererText.Substring($verseLogicIndex), $verseAddPattern)
+if ($verseAddMatches.Count -ne 1) {
+    throw "Expected one verseSpans.add call after the verse-number section; found $($verseAddMatches.Count)."
+}
+$verseAddIndex = $verseLogicIndex + $verseAddMatches[0].Index
+
+# Find the matching closing parenthesis while ignoring Dart strings/comments.
+# This avoids relying on whitespace/indentation in the upstream package source.
+$openParenIndex = $rendererText.IndexOf('(', $verseAddIndex)
+if ($openParenIndex -lt 0) {
+    throw 'Could not locate the opening parenthesis of verseSpans.add(...).'
+}
+$parenDepth = 0
+$dartState = 'code'
+$dartQuote = [char]0
+$dartTriple = $false
+$callEndIndex = -1
+for ($i = $openParenIndex; $i -lt $rendererText.Length; $i++) {
+    $ch = $rendererText[$i]
+    $next = if ($i + 1 -lt $rendererText.Length) { $rendererText[$i + 1] } else { [char]0 }
+    $next2 = if ($i + 2 -lt $rendererText.Length) { $rendererText[$i + 2] } else { [char]0 }
+
+    if ($dartState -eq 'lineComment') {
+        if ($ch -eq "`n") { $dartState = 'code' }
+        continue
+    }
+    if ($dartState -eq 'blockComment') {
+        if ($ch -eq '*' -and $next -eq '/') { $dartState = 'code'; $i++ }
+        continue
+    }
+    if ($dartState -eq 'singleString' -or $dartState -eq 'doubleString') {
+        if ($ch -eq '\') { $i++; continue }
+        if ($dartTriple) {
+            if ($ch -eq $dartQuote -and $next -eq $dartQuote -and $next2 -eq $dartQuote) {
+                $dartState = 'code'; $i += 2; $dartTriple = $false
+            }
+        } elseif ($ch -eq $dartQuote) {
+            $dartState = 'code'
+        }
+        continue
+    }
+
+    if ($ch -eq '/' -and $next -eq '/') { $dartState = 'lineComment'; $i++; continue }
+    if ($ch -eq '/' -and $next -eq '*') { $dartState = 'blockComment'; $i++; continue }
+    if ($ch -eq "'") {
+        $dartQuote = "'"
+        $dartTriple = ($next -eq "'" -and $next2 -eq "'")
+        $dartState = 'singleString'
+        if ($dartTriple) { $i += 2 }
+        continue
+    }
+    if ($ch -eq '"') {
+        $dartQuote = '"'
+        $dartTriple = ($next -eq '"' -and $next2 -eq '"')
+        $dartState = 'doubleString'
+        if ($dartTriple) { $i += 2 }
+        continue
+    }
+    if ($ch -eq '(') { $parenDepth++ }
+    elseif ($ch -eq ')') {
+        $parenDepth--
+        if ($parenDepth -eq 0) { $callEndIndex = $i; break }
+    }
+}
+if ($callEndIndex -lt 0) {
+    throw 'Could not find the matching close parenthesis for verseSpans.add(...).'
+}
+$statementEndIndex = $callEndIndex + 1
+while ($statementEndIndex -lt $rendererText.Length -and
+       [char]::IsWhiteSpace($rendererText[$statementEndIndex]) -and
+       $rendererText[$statementEndIndex] -ne "`n") {
+    $statementEndIndex++
+}
+if ($statementEndIndex -lt $rendererText.Length -and $rendererText[$statementEndIndex] -eq ';') {
+    $statementEndIndex++
+}
+if ($statementEndIndex -lt $rendererText.Length -and $rendererText[$statementEndIndex] -eq "`r") { $statementEndIndex++ }
+if ($statementEndIndex -lt $rendererText.Length -and $rendererText[$statementEndIndex] -eq "`n") { $statementEndIndex++ }
+
+$skoonVerseRenderer = @'
+        // Skoon-compatible text composition: the complete QCF ayah data (body,
+        // end glyph and any stored line break) is emitted in ONE contiguous
+        // run, with ordinary spaces stripped and U+200A at range starts.
+        // The run is split only at the ayah-end glyph so the marker can carry
+        // its own colour; no characters are added, removed or reordered.
+        String qcfVerseText = getVerseQCF(
+          surah,
+          v,
+          verseEndSymbol: true,
+        ).replaceAll(' ', '');
+
+        if (v == start && qcfVerseText.length > 1) {
+          qcfVerseText =
+              "${qcfVerseText.substring(0, 1)}\u200A${qcfVerseText.substring(1)}";
+        }
+
+        final qooutVerseStyle = verseBgColor != null
+            ? TextStyle(backgroundColor: verseBgColor)
+            : null;
+        final qooutHasTrailingNewline = qcfVerseText.endsWith('\n');
+        final qooutMarkerStart =
+            qcfVerseText.length - (qooutHasTrailingNewline ? 2 : 1);
+        if (qooutMarkerStart > 0) {
+          verseSpans.add(
+            TextSpan(
+              text: qcfVerseText.substring(0, qooutMarkerStart),
+              recognizer: recognizer,
+              style: qooutVerseStyle,
+            ),
+          );
+          verseSpans.add(
+            TextSpan(
+              text: qcfVerseText.substring(qooutMarkerStart),
+              recognizer: recognizer,
+              style: (qooutVerseStyle ?? const TextStyle())
+                  .copyWith(color: theme.verseNumberColor),
+            ),
+          );
+        } else {
+          verseSpans.add(
+            TextSpan(
+              text: qcfVerseText,
+              recognizer: recognizer,
+              style: qooutVerseStyle,
+            ),
+          );
+        }
+'@
+$rendererText = $rendererText.Substring(0, $verseLogicIndex) +
+    $skoonVerseRenderer + $rendererText.Substring($statementEndIndex)
+
+# Fail the build if the renderer accidentally returns to the split-marker
+# implementation. The final code must use complete qcfData in a single span.
+if ($rendererText -notmatch 'getVerseQCF\(\s*surah,\s*v,\s*verseEndSymbol:\s*true' -or
+    $rendererText -notmatch "replaceAll\(' ', ''\)" -or
+    $rendererText -notmatch 'v\s*==\s*start' -or
+    $rendererText -notmatch '\\u200A' -or
+    $rendererText -notmatch 'color:\s*theme\.verseNumberColor' -or
+    $rendererText -match 'verseNumberSpan') {
+    throw 'The Skoon-compatible QCF renderer (with coloured ayah marker) could not be verified.'
+}
+Write-Utf8NoBom $pageRendererSource $rendererText
+
+# TextSpan does not own/dispose GestureRecognizers. The upstream QcfPage
+# allocated a LongPressGestureRecognizer per verse without disposing it. Give
+# each page State explicit ownership so recognizers are released on rebuild and
+# when the page leaves the PageView.
+if ($rendererText -notmatch 'class QcfPage extends StatefulWidget') {
+    $rendererText = [regex]::Replace(
+        $rendererText,
+        'class QcfPage extends StatelessWidget',
+        'class QcfPage extends StatefulWidget',
+        1
+    )
+    if ($rendererText -notmatch 'class QcfPage extends StatefulWidget') {
+        throw 'Could not convert QcfPage to StatefulWidget for gesture lifecycle management.'
+    }
+}
+$stateBuildPattern = '(?m)^  @override\r?\n  Widget build\(BuildContext context\) \{'
+$stateBuildReplacement = @'
+  @override
+  State<QcfPage> createState() => _QcfPageState();
+}
+
+class _QcfPageState extends State<QcfPage> {
+  final List<GestureRecognizer> _qooutGestureRecognizers = <GestureRecognizer>[];
+
+  int get pageNumber => widget.pageNumber;
+  QcfThemeData get theme => widget.theme;
+  double? get fontSize => widget.fontSize;
+  double get sp => widget.sp;
+  double get h => widget.h;
+  void Function(int, int)? get onLongPress => widget.onLongPress;
+  void Function(int, int)? get onLongPressUp => widget.onLongPressUp;
+  void Function(int, int)? get onLongPressCancel => widget.onLongPressCancel;
+  void Function(int, int, LongPressStartDetails)? get onLongPressDown => widget.onLongPressDown;
+  void Function(int, int)? get onTap => widget.onTap;
+  Color? Function(int, int)? get verseBackgroundColor => widget.verseBackgroundColor;
+
+  void _disposeQcfGestureRecognizers() {
+    for (final recognizer in _qooutGestureRecognizers) {
+      recognizer.dispose();
+    }
+    _qooutGestureRecognizers.clear();
+  }
+
+  @override
+  void dispose() {
+    _disposeQcfGestureRecognizers();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _disposeQcfGestureRecognizers();
+'@
+$stateBuildCount = [regex]::Matches($rendererText, $stateBuildPattern).Count
+if ($stateBuildCount -ne 1) {
+    throw "Expected exactly one QcfPage build method to convert; found $stateBuildCount."
+}
+$rendererText = [regex]::Replace($rendererText, $stateBuildPattern, $stateBuildReplacement, 1)
+$recognizerMarker = '(?m)^        final verseBgColor ='
+if (-not [regex]::IsMatch($rendererText, $recognizerMarker)) {
+    throw 'Could not find the per-verse recognizer registration point.'
+}
+$rendererText = [regex]::Replace(
+    $rendererText,
+    $recognizerMarker,
+    "        if (recognizer != null) _qooutGestureRecognizers.add(recognizer);`r`n        final verseBgColor =",
+    1
+)
+if ($rendererText -notmatch 'class _QcfPageState extends State<QcfPage>' -or
+    $rendererText -notmatch '_disposeQcfGestureRecognizers\(\)' -or
+    $rendererText -notmatch '_qooutGestureRecognizers\.add\(recognizer\)') {
+    throw 'QCF recognizer lifecycle patch could not be verified.'
+}
+Write-Utf8NoBom $pageRendererSource $rendererText
+
+if ($rendererText -match 'Scrollbar\s*\(\s*child:\s*SingleChildScrollView') {
+    throw 'Nested QCF page scrollables were not removed; swipe optimization verification failed.'
+}
+if ($rendererText -notmatch 'qooutTopClearance' -or
+    $rendererText -notmatch 'EdgeInsets\.only\(top:\s*qooutTopClearance\)' -or
+    $rendererText -notmatch 'class _QcfPageState extends State<QcfPage>') {
+    throw 'The QCF page layout/lifecycle optimizations are incomplete.'
+}
+if ($rendererText -notmatch 'v\s*==\s*start' -or
+    $rendererText -notmatch "replaceAll\(' ', ''\)" -or
+    $rendererText -notmatch '\\u200A') {
+    throw 'The Skoon-style QCF verse spacing patch is missing from the final renderer.'
+}
+
+
+# Switch the application to the freshly patched local package.
+$pubspecText = Get-Content -LiteralPath $pubspecPath -Raw -Encoding UTF8
+if ($pubspecText -notmatch '(?m)^  qcf_quran:\s*\r?\n\s+path:\s+packages/qcf_quran\s*$') {
+    $updated = [regex]::Replace(
+        $pubspecText,
+        '(?m)^  qcf_quran:\s*\^0\.0\.5\s*$',
+        "  qcf_quran:`r`n    path: packages/qcf_quran",
+        1
+    )
+    if ($updated -eq $pubspecText) {
+        throw 'Could not update the qcf_quran dependency in pubspec.yaml.'
+    }
+    Write-Utf8NoBom $pubspecPath $updated
+}
+
+Write-Host 'QCF performance patch is ready.' -ForegroundColor Green
+Write-Host 'Indexed lookups, responsive 1.2 cm top clearance, Skoon-compatible full-QCF single-span rendering, managed ayah recognizers, pointer-based tap handling, and one-viewport neighbor caching are enabled.' -ForegroundColor DarkGray
+Write-Host 'Preparing the local package dependency...' -ForegroundColor Cyan
+& $flutterExecutable pub get
+if ($LASTEXITCODE -ne 0) { throw "flutter pub get after QCF patch failed ($LASTEXITCODE)." }

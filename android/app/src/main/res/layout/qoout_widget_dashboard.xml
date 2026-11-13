@@ -1,0 +1,169 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_dashboard_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/qoout_widget_background"
+    android:orientation="vertical"
+    android:layoutDirection="rtl"
+    android:gravity="top"
+    android:paddingStart="10dp"
+    android:paddingEnd="10dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="5dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl">
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="☼"
+            android:textColor="#E7D3AD"
+            android:textSize="15sp"
+            android:layout_marginStart="4dp"
+            android:fontFamily="@font/cairo" />
+        <TextView
+            android:id="@+id/widget_dashboard_date"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="right|center_vertical"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="افتح قُوت لتحديث التاريخ"
+            android:textColor="#E7D3AD"
+            android:textSize="10sp"
+            android:textDirection="rtl"
+            android:includeFontPadding="false"
+            android:fontFamily="@font/cairo" />
+        <TextView
+            android:id="@+id/widget_dashboard_hijri"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:gravity="left|center_vertical"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text=""
+            android:textColor="#D5E0D8"
+            android:textSize="9sp"
+            android:textDirection="rtl"
+            android:includeFontPadding="false"
+            android:fontFamily="@font/cairo" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_dashboard_quote"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="1dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:gravity="right|center_vertical"
+        android:text="ألا بذكر الله تطمئن القلوب"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="10sp"
+        android:autoSizeMaxTextSize="17sp"
+        android:autoSizeStepGranularity="1sp"
+        android:textStyle="bold"
+        android:textDirection="rtl"
+        android:includeFontPadding="false"
+        android:fontFamily="@font/cairo" />
+
+    <TextView
+        android:id="@+id/widget_dashboard_quote_source"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="right"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="الرعد: 28"
+        android:textColor="#D5E0D8"
+        android:textSize="9sp"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="8sp"
+        android:autoSizeMaxTextSize="10sp"
+        android:autoSizeStepGranularity="1sp"
+        android:textDirection="rtl"
+        android:includeFontPadding="false"
+        android:fontFamily="@font/cairo" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="right|center_vertical">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="أذكار اليوم "
+                android:textColor="#D5E0D8"
+                android:textSize="9sp"
+                android:fontFamily="@font/cairo" />
+            <TextView
+                android:id="@+id/widget_dashboard_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:text="0 / 30"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/cairo" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="left|center_vertical">
+            <TextView
+                android:id="@+id/widget_dashboard_next"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="left"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="الموقع غير محدد"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textDirection="rtl"
+                android:includeFontPadding="false"
+                android:fontFamily="@font/cairo" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:text="القادمة"
+                android:textColor="#D5E0D8"
+                android:textSize="9sp"
+                android:fontFamily="@font/cairo" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/widget_dashboard_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginTop="3dp"
+        android:progress="0"
+        android:max="30"
+        android:progressTint="#E7D3AD"
+        android:progressBackgroundTint="#52695B" />
+</LinearLayout>

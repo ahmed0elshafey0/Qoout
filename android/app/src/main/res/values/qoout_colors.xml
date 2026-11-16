@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="qoout_icon_background">#1F3E33</color>
-    <color name="qoout_splash_background">#152D29</color>
+    <color name="qoout_icon_background">#166A46</color>
+    <color name="qoout_splash_background">#166A46</color>
+<color name="qoout_logo_bg_green">#166A46</color>
+<color name="qoout_logo_bg_gold">#166A46</color>
+<color name="qoout_logo_bg_dark_green">#000000</color>
+<color name="qoout_logo_bg_dark_cyan">#000000</color>
 </resources>

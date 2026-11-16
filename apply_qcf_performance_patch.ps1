@@ -282,6 +282,13 @@ if ($pageSourceText -notmatch 'allowImplicitScrolling:\s*true') {
     Write-Utf8NoBom $pageViewSource $pageSourceText
 }
 
+# Upstream already passes widget.physics into PageView.builder. Keep that
+# single argument; Qoout supplies its physics through the public constructor.
+$pageSourceText = Get-Content -LiteralPath $pageViewSource -Raw -Encoding UTF8
+if ([regex]::Matches($pageSourceText, '(?m)^\s*physics:\s*widget\.physics,\s*$').Count -ne 1) {
+    throw 'Expected exactly one upstream PageView physics argument.'
+}
+
 # Remove the nested vertical scrolling widgets from each QCF page. The old
 # Scrollbar -> SingleChildScrollView -> shrink-wrapped ListView stack installed
 # multiple vertical drag recognizers inside the horizontal PageView. That made
@@ -294,14 +301,12 @@ $mediaReplacement = @'
     final screenSize = MediaQuery.of(context).size;
     final isPortrait =
         MediaQuery.of(context).orientation == Orientation.portrait;
-    // Match the requested 1.2 cm top clearance against the measured 15.5 cm
-    // screen long side. This ratio adapts to logical DPI and display resolution.
-    final screenLongSide = isPortrait ? screenSize.height : screenSize.width;
-    final qooutTopClearance = screenLongSide * (1.2 / 15.5);
+    // Header and footer space is reserved by Qoout outside the page renderer.
+    const qooutTopClearance = 0.0;
 '@
 $rendererTextWithClearance = [regex]::Replace($rendererText, $mediaPattern, $mediaReplacement, 1)
 if ($rendererTextWithClearance -eq $rendererText) {
-    throw 'Could not add the responsive 1.2 cm Mushaf top clearance.'
+    throw 'Could not install the reserved Quran page regions.'
 }
 $rendererText = $rendererTextWithClearance
 if ($rendererText -match 'Scrollbar\s*\(\s*child:\s*SingleChildScrollView') {
@@ -320,42 +325,35 @@ if ($rendererText -match 'Scrollbar\s*\(\s*child:\s*SingleChildScrollView') {
     }
     $layoutEnd += '    );'.Length
     $newLayout = @'
+    // Widen the stamp without reflowing words or changing line height.
+    final qooutView = View.of(context);
+    final qooutAvailableWidth = (qooutView.physicalSize.width /
+        qooutView.devicePixelRatio) - MediaQuery.viewPaddingOf(context).horizontal;
+    final qooutTextWidthScale = 1.0 + 14.0 / qooutAvailableWidth;
+    final qooutLineHeight = baseFontSize * ((pageNumber == 1 || pageNumber == 2)
+        ? 2.2 * h : theme.verseHeight * h);
     return RepaintBoundary(
-      child: SizedBox(
-        height: screenSize.height,
-        width: screenSize.width,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            width: double.infinity,
-            child: Padding(
-              padding: EdgeInsets.only(top: qooutTopClearance),
-              child: Text.rich(
-              TextSpan(children: verseSpans),
-              locale: const Locale("ar"),
-              textAlign: TextAlign.center,
-              textDirection: TextDirection.rtl,
-              style: TextStyle(
-                fontFamily: pageFont,
-                package: 'qcf_quran',
-                fontSize: isPortrait
-                    ? baseFontSize
-                    : (pageNumber == 1 || pageNumber == 2)
-                        ? 20 * sp
-                        : baseFontSize - (17 * sp),
-                color: theme.verseTextColor,
-                height: isPortrait
-                    ? (pageNumber == 1 || pageNumber == 2)
-                        ? 2.2 * h
-                        : theme.verseHeight * h
-                    : (pageNumber == 1 || pageNumber == 2)
-                        ? 4 * h
-                        : 4 * h,
-                letterSpacing: theme.letterSpacing,
-                wordSpacing: theme.wordSpacing,
+      child: SizedBox(height: screenSize.height, width: screenSize.width,
+        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.topCenter,
+          child: QooutQuranPageMeasure(page: pageNumber, lineHeight: qooutLineHeight,
+            child: SizedBox(width: screenSize.width,
+              child: Padding(padding: EdgeInsets.only(top: qooutTopClearance),
+                child: Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.diagonal3Values(qooutTextWidthScale, 1.0, 1.0),
+                  child: Text.rich(TextSpan(children: verseSpans),
+                  locale: const Locale("ar"), textAlign: TextAlign.center,
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(fontFamily: pageFont, package: 'qcf_quran',
+                    fontSize: isPortrait ? baseFontSize : (pageNumber == 1 || pageNumber == 2) ? 20 * sp : baseFontSize - (17 * sp),
+                    color: theme.verseTextColor,
+                    height: isPortrait ? (pageNumber == 1 || pageNumber == 2) ? 2.2 * h : theme.verseHeight * h : 4 * h,
+                    letterSpacing: theme.letterSpacing, wordSpacing: theme.wordSpacing,
+                  ),
+                  ),
+                ),
               ),
             ),
-          ),
           ),
         ),
       ),
@@ -529,6 +527,64 @@ if ($rendererText -notmatch 'getVerseQCF\(\s*surah,\s*v,\s*verseEndSymbol:\s*tru
     $rendererText -match 'verseNumberSpan') {
     throw 'The Skoon-compatible QCF renderer (with coloured ayah marker) could not be verified.'
 }
+$pageMetricsCode = @'
+
+/// Intrinsic page height, measured before the outer viewport's zoom transform.
+class QooutQuranPageMetrics extends Notification {
+  final int page;
+  final double height, lineHeight, layoutHeight;
+  const QooutQuranPageMetrics(this.page, this.height, this.lineHeight, this.layoutHeight);
+}
+class QooutQuranPageMeasure extends StatefulWidget {
+  final int page;
+  final double lineHeight;
+  final Widget child;
+  const QooutQuranPageMeasure({super.key, required this.page,
+    required this.lineHeight, required this.child});
+  @override
+  State<QooutQuranPageMeasure> createState() => _QooutQuranPageMeasureState();
+}
+class _QooutQuranPageMeasureState extends State<QooutQuranPageMeasure> {
+  final _key = GlobalKey();
+  bool _pending = false;
+  Widget _measuredChild() {
+    if (!_pending) {
+      _pending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pending = false;
+        if (!mounted) return;
+        final box = _key.currentContext?.findRenderObject();
+        if (box is RenderBox && box.hasSize && box.size.height.isFinite) {
+          var contentHeight = box.size.height;
+          RenderParagraph? paragraph;
+          void findParagraph(RenderObject object) {
+            if (paragraph != null) return;
+            if (object is RenderParagraph) { paragraph = object; return; }
+            object.visitChildren(findParagraph);
+          }
+          findParagraph(box);
+          final text = paragraph?.text.toPlainText().trimRight() ?? '';
+          if (paragraph != null && text.isNotEmpty) {
+            final boxes = paragraph!.getBoxesForSelection(
+              TextSelection(baseOffset: text.length - 1, extentOffset: text.length),
+              boxHeightStyle: qoout_ui.BoxHeightStyle.max);
+            if (boxes.isNotEmpty) {
+              final origin = paragraph!.localToGlobal(Offset.zero, ancestor: box);
+              contentHeight = origin.dy + boxes.last.bottom;
+            }
+          }
+          QooutQuranPageMetrics(widget.page, contentHeight, widget.lineHeight,
+            box.size.height).dispatch(context);
+        }
+      });
+    }
+    return SizedBox(key: _key, child: widget.child);
+  }
+  @override
+  Widget build(BuildContext context) => _measuredChild();
+}
+'@
+$rendererText = "import 'package:flutter/rendering.dart';`r`nimport 'dart:ui' as qoout_ui;`r`n" + $rendererText + $pageMetricsCode
 Write-Utf8NoBom $pageRendererSource $rendererText
 
 # TextSpan does not own/dispose GestureRecognizers. The upstream QcfPage
@@ -554,6 +610,9 @@ $stateBuildReplacement = @'
 
 class _QcfPageState extends State<QcfPage> {
   final List<GestureRecognizer> _qooutGestureRecognizers = <GestureRecognizer>[];
+  final Map<String, LongPressGestureRecognizer> _qooutPressCache = {};
+  LongPressGestureRecognizer _qooutPress(int surah, int verse) =>
+      _qooutPressCache.putIfAbsent('$surah:$verse', () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 600)));
 
   int get pageNumber => widget.pageNumber;
   QcfThemeData get theme => widget.theme;
@@ -572,6 +631,7 @@ class _QcfPageState extends State<QcfPage> {
       recognizer.dispose();
     }
     _qooutGestureRecognizers.clear();
+    _qooutPressCache.clear();
   }
 
   @override
@@ -582,13 +642,20 @@ class _QcfPageState extends State<QcfPage> {
 
   @override
   Widget build(BuildContext context) {
-    _disposeQcfGestureRecognizers();
 '@
 $stateBuildCount = [regex]::Matches($rendererText, $stateBuildPattern).Count
 if ($stateBuildCount -ne 1) {
     throw "Expected exactly one QcfPage build method to convert; found $stateBuildCount."
 }
 $rendererText = [regex]::Replace($rendererText, $stateBuildPattern, $stateBuildReplacement, 1)
+# Reuse the same per-ayah recognizer when transient selection changes theme.
+# Recreating/disposal during pointer-down would cancel the long-press itself.
+if ($rendererText -notmatch 'LongPressGestureRecognizer\(\)') {
+    throw 'Could not locate the QCF long-press recognizer factory.'
+}
+$rendererText = $rendererText.Replace('LongPressGestureRecognizer()', '_qooutPress(surah, v)')
+# Restore the cache factory itself (it has no surah/v scope outside its method).
+$rendererText = $rendererText.Replace("() => _qooutPress(surah, v)", "() => LongPressGestureRecognizer(duration: const Duration(milliseconds: 600))")
 $recognizerMarker = '(?m)^        final verseBgColor ='
 if (-not [regex]::IsMatch($rendererText, $recognizerMarker)) {
     throw 'Could not find the per-verse recognizer registration point.'
@@ -596,7 +663,14 @@ if (-not [regex]::IsMatch($rendererText, $recognizerMarker)) {
 $rendererText = [regex]::Replace(
     $rendererText,
     $recognizerMarker,
-    "        if (recognizer != null) _qooutGestureRecognizers.add(recognizer);`r`n        final verseBgColor =",
+    @'
+        if (recognizer != null && !_qooutGestureRecognizers.contains(recognizer)) _qooutGestureRecognizers.add(recognizer);
+        if (recognizer is LongPressGestureRecognizer) {
+          recognizer.onLongPressDown = (details) => onLongPressDown?.call(surah, v,
+            LongPressStartDetails(globalPosition: details.globalPosition, localPosition: details.localPosition));
+        }
+        final verseBgColor =
+'@,
     1
 )
 if ($rendererText -notmatch 'class _QcfPageState extends State<QcfPage>' -or
@@ -637,7 +711,7 @@ if ($pubspecText -notmatch '(?m)^  qcf_quran:\s*\r?\n\s+path:\s+packages/qcf_qur
 }
 
 Write-Host 'QCF performance patch is ready.' -ForegroundColor Green
-Write-Host 'Indexed lookups, responsive 1.2 cm top clearance, Skoon-compatible full-QCF single-span rendering, managed ayah recognizers, pointer-based tap handling, and one-viewport neighbor caching are enabled.' -ForegroundColor DarkGray
+Write-Host 'Indexed lookups, separate header/text/footer regions, Skoon-compatible full-QCF single-span rendering, managed ayah recognizers, pointer-based tap handling, and one-viewport neighbor caching are enabled.' -ForegroundColor DarkGray
 Write-Host 'Preparing the local package dependency...' -ForegroundColor Cyan
 & $flutterExecutable pub get
 if ($LASTEXITCODE -ne 0) { throw "flutter pub get after QCF patch failed ($LASTEXITCODE)." }

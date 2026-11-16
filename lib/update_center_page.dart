@@ -1,3 +1,4 @@
+import 'app_palette.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -32,6 +33,12 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
   bool _returnedFromInstaller = false;
   bool _autoDownloadEnabled = false;
   String _downloadStatus = '';
+  double _speed = 0;
+  int? _sampleBytes;
+  DateTime? _sampleTime;
+  bool _controlBusy = false;
+  bool _pollBusy = false;
+  int _transferEpoch = 0;
   Timer? _downloadPollTimer;
 
   @override
@@ -89,6 +96,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
       final manifest = _check?.manifest;
       if (manifest != null) await _restoreBackgroundDownload(manifest);
     }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(updated
           ? tr('تم تثبيت التحديث بنجاح. شكرًا لاستخدام قُوت.', 'The update was installed successfully. Thank you for using Qoout.')
@@ -128,7 +136,8 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
       setState(() => _check = result);
       if (result.hasUpdate) {
         await _restoreBackgroundDownload(result.manifest);
-        if (_autoDownloadEnabled && _downloaded == null && !_downloading) {
+        if (_autoDownloadEnabled && _downloaded == null && !_downloading &&
+            (await QoootPrefs.instance()).getInt('qoout_cancelled_update_version') != result.manifest.versionCode) {
           await _startBackgroundDownload(result.manifest, automatic: true);
         }
       } else {
@@ -173,6 +182,11 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
 
   void _applyDownloadSnapshot(QooutBackgroundDownloadSnapshot snapshot) {
     if (!mounted) return;
+    final now = DateTime.now();
+    final elapsed = _sampleTime == null ? 0 : now.difference(_sampleTime!).inMilliseconds;
+    final delta = snapshot.receivedBytes - (_sampleBytes ?? snapshot.receivedBytes);
+    _speed = snapshot.status == 'RUNNING' && elapsed > 0 && delta >= 0 ? delta * 1000 / elapsed : 0;
+    _sampleBytes = snapshot.receivedBytes; _sampleTime = now;
     setState(() {
       _received = snapshot.receivedBytes;
       _total = snapshot.totalBytes;
@@ -198,10 +212,12 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
 
   Future<void> _pollBackgroundDownload() async {
     final manifest = _check?.manifest;
-    if (manifest == null) return;
+    if (manifest == null || _pollBusy || _controlBusy) return;
+    _pollBusy = true;
+    final epoch = _transferEpoch;
     try {
       final snapshot = await _service.getBackgroundDownloadSnapshot(manifest: manifest);
-      if (!mounted) return;
+      if (!mounted || epoch != _transferEpoch) return;
       if (snapshot == null) {
         _downloadPollTimer?.cancel();
         _downloadPollTimer = null;
@@ -223,14 +239,14 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
         });
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || epoch != _transferEpoch) return;
       _downloadPollTimer?.cancel();
       _downloadPollTimer = null;
       setState(() {
         _downloading = false;
         _error = _friendlyError(error);
       });
-    }
+    } finally { _pollBusy = false; }
   }
 
   Future<void> _startBackgroundDownload(
@@ -332,6 +348,23 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
     }
   }
 
+  Future<void> _control(String action) async {
+    if (_controlBusy) return;
+    _transferEpoch++;
+    setState(() => _controlBusy = true);
+    try {
+      await _service.controlDownload(action);
+      if (action == 'cancel') {
+        final prefs = await QoootPrefs.instance();
+        await prefs.setInt('qoout_cancelled_update_version', _check!.manifest.versionCode);
+        await _service.clearBackgroundDownload();
+        _downloadPollTimer?.cancel(); _downloadPollTimer = null;
+        if (mounted) setState(() { _downloading = false; _downloaded = null; _received = 0; _total = 0; _speed = 0; _downloadStatus = ''; });
+      } else { await Future<void>.delayed(const Duration(milliseconds: 150)); await _restoreBackgroundDownload(_check!.manifest); }
+    } catch (error) { if (mounted) setState(() => _error = _friendlyError(error)); }
+    finally { if (mounted) setState(() => _controlBusy = false); }
+  }
+
   String _formatBytes(int bytes) {
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
@@ -367,7 +400,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
               gradient: LinearGradient(
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
-                colors: [const Color(0xFF166A45), const Color(0xFF3E5646)],
+                colors: [appPalette.tone(Color(0xFF166A46)), appPalette.tone(Color(0xFF3E5646))],
               ),
               borderRadius: BorderRadius.circular(22),
             ),
@@ -398,7 +431,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
             child: SwitchListTile.adaptive(
               value: _autoDownloadEnabled,
               onChanged: _setAutoDownload,
-              secondary: Icon(Icons.download_for_offline_rounded, color: colors.primary),
+              secondary: Icon(Icons.download_for_offline_rounded, color: appPalette.icon),
               title: Text(tr('تنزيل التحديثات تلقائياً', 'Download updates automatically'), style: const TextStyle(fontWeight: FontWeight.w800)),
               subtitle: Text(tr('عند اكتشاف إصدار جديد يبدأ تنزيله في الخلفية دون تثبيته تلقائياً.', 'When a new version is found, download it in the background. Installation still requires your approval.'), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11, height: 1.4)),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -427,7 +460,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
                 ...manifest.releaseNotes.map((note) => Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Icon(Icons.check_rounded, color: colors.primary, size: 18),
+                    Icon(Icons.check_rounded, color: appPalette.icon, size: 18),
                     const SizedBox(width: 7),
                     Expanded(child: Text(note, style: TextStyle(color: colors.onSurfaceVariant, height: 1.45))),
                   ]),
@@ -435,9 +468,19 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
                 if (_downloading) ...[
                   const SizedBox(height: 16),
                   LinearProgressIndicator(value: progress),
+                  Text('${_formatBytes(_speed.round())}/s', textDirection: TextDirection.ltr),
+                  Wrap(spacing: 12, children: [
+                    TextButton.icon(onPressed: _controlBusy ? null : () => _control(_downloadStatus == 'USER_PAUSED' ? 'resume' : 'pause'),
+                      icon: Icon(_downloadStatus == 'USER_PAUSED' ? Icons.play_arrow_rounded : Icons.pause_rounded),
+                      label: Text(_downloadStatus == 'USER_PAUSED' ? tr('استكمال', 'Resume') : tr('إيقاف مؤقت', 'Pause'))),
+                    TextButton.icon(onPressed: _controlBusy ? null : () => _control('cancel'), icon: const Icon(Icons.close_rounded), label: Text(tr('إلغاء التنزيل', 'Cancel download'))),
+                  ]),
+
                   const SizedBox(height: 7),
                   Text(
-                    _downloadStatus == 'PAUSED'
+                    _downloadStatus == 'USER_PAUSED'
+                        ? tr('التنزيل متوقف مؤقتًا. اضغط استكمال للمتابعة.', 'Download paused. Tap Resume to continue.')
+                        : _downloadStatus == 'PAUSED'
                         ? tr('التنزيل متوقف مؤقتاً بواسطة Android وسيُستأنف عند توفر الاتصال المناسب.', 'Android has temporarily paused the download. It will resume when conditions allow.')
                         : (_total > 0 ? '${_formatBytes(_received)} / ${_formatBytes(_total)}' : _formatBytes(_received)),
                     style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
@@ -445,7 +488,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
                 ],
                 if (_downloaded != null && !_downloading) ...[
                   const SizedBox(height: 14),
-                  Row(children: [Icon(Icons.verified_rounded, color: colors.primary), const SizedBox(width: 7), Expanded(child: Text(tr('تم تنزيل الملف والتحقق من سلامته', 'File downloaded and verified'), style: TextStyle(color: colors.primary, fontWeight: FontWeight.w700, fontSize: 12)))]),
+                  Row(children: [Icon(Icons.verified_rounded, color: appPalette.icon), const SizedBox(width: 7), Expanded(child: Text(tr('تم تنزيل الملف والتحقق من سلامته', 'File downloaded and verified'), style: TextStyle(color: colors.primary, fontWeight: FontWeight.w700, fontSize: 12)))]),
                   Text(_formatBytes(_downloaded!.bytes), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11)),
                 ],
                 const SizedBox(height: 16),
@@ -509,7 +552,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: colors.outlineVariant.withValues(alpha: .55))),
-      child: Row(children: [Icon(icon, color: colors.primary), const SizedBox(width: 12), Expanded(child: Text(title, style: TextStyle(color: colors.onSurfaceVariant))), Text(value, style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w900))]),
+      child: Row(children: [Icon(icon, color: appPalette.icon), const SizedBox(width: 12), Expanded(child: Text(title, style: TextStyle(color: colors.onSurfaceVariant))), Text(value, style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w900))]),
     );
   }
 

@@ -26,12 +26,15 @@ class _PrayerPageState extends State<PrayerPage> {
       if (mounted) setState(() => _now = time);
     });
     _loadSavedLocation();
+    _loadIqama();
+    iqamaSettingsChanged.addListener(_loadIqama);
   }
 
   @override
   void dispose() {
     appLanguage.removeListener(_onAppLanguageChanged);
     appPrayerCoordinates.removeListener(_onPrayerCoordinatesChanged);
+    iqamaSettingsChanged.removeListener(_loadIqama);
     _clockSubscription.cancel();
     super.dispose();
   }
@@ -75,8 +78,12 @@ class _PrayerPageState extends State<PrayerPage> {
   Future<void> _refreshLocation({bool showMessages = true}) async {
     setState(() { _loading = true; _error = null; });
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) throw Exception(tr('يرجى تفعيل خدمة الموقع من إعدادات الهاتف.'));
+      final serviceEnabled = await ensureDeviceLocationEnabled(openSettings: showMessages);
+      if (!mounted) return;
+      if (!serviceEnabled) {
+        setState(() { _loading = false; _error = tr('يرجى تفعيل خدمة الموقع من إعدادات الهاتف.'); });
+        return;
+      }
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
@@ -151,7 +158,7 @@ class _PrayerPageState extends State<PrayerPage> {
     return [
       _PrayerTimeItem(tr('الفجر'), PrayerTimeAdjustments.apply(times.fajr, 'fajr'), Icons.nights_stay_outlined, prayerKey: 'fajr'),
       _PrayerTimeItem(tr('الشروق'), times.sunrise, Icons.wb_twilight_outlined, isSunrise: true),
-      _PrayerTimeItem(_now.weekday == DateTime.friday ? tr('صلاة الجمعة') : tr('الظهر'), PrayerTimeAdjustments.apply(times.dhuhr, 'dhuhr'), Icons.wb_sunny_outlined, prayerKey: 'dhuhr'),
+      _PrayerTimeItem(_now.weekday == DateTime.friday ? tr('الجمعة', 'Friday') : tr('الظهر'), PrayerTimeAdjustments.apply(times.dhuhr, 'dhuhr'), Icons.wb_sunny_outlined, prayerKey: 'dhuhr'),
       _PrayerTimeItem(tr('العصر'), PrayerTimeAdjustments.apply(times.asr, 'asr'), Icons.sunny_snowing, prayerKey: 'asr'),
       _PrayerTimeItem(tr('المغرب'), PrayerTimeAdjustments.apply(times.maghrib, 'maghrib'), Icons.wb_twilight, prayerKey: 'maghrib'),
       _PrayerTimeItem(tr('العشاء'), PrayerTimeAdjustments.apply(times.isha, 'isha'), Icons.nightlight_round, prayerKey: 'isha'),
@@ -176,12 +183,17 @@ class _PrayerPageState extends State<PrayerPage> {
   // Indicative intervals, not a mosque-specific iqama timetable.
   // Dar al-Ifta Egypt gives these as examples: Fajr 30m, Dhuhr/Asr/Isha 20m,
   // and Maghrib 10m. Actual local mosque practice may differ.
-  int _estimatedIqamaDelay(String? prayerKey) => switch (prayerKey) {
-        'fajr' => 30,
-        'maghrib' => 10,
-        'dhuhr' || 'asr' || 'isha' => 20,
-        _ => 20,
-      };
+  final _iqamaMinutes = <String, int>{};
+  Future<void> _loadIqama() async {
+    final prefs = await QoootPrefs.instance();
+    if (!mounted) return;
+    setState(() {
+      for (final key in ['fajr','dhuhr','asr','maghrib','isha']) {
+        _iqamaMinutes[key] = prefs.getInt('iqama_minutes_$key') ?? 10;
+      }
+    });
+  }
+  int _estimatedIqamaDelay(String? key) => _iqamaMinutes[key] ?? 10;
 
   String _adhanIqamaLine(_PrayerTimeItem prayer) {
     final iqama = prayer.time.add(Duration(minutes: _estimatedIqamaDelay(prayer.prayerKey)));
@@ -209,7 +221,7 @@ class _PrayerPageState extends State<PrayerPage> {
       const SizedBox(height: 18),
       Container(
         padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(gradient: LinearGradient(colors: Theme.of(context).brightness == Brightness.dark ? const [Color(0xFF203B2C), Color(0xFF17291F)] : const [Color(0xFF3E5646), Color(0xFF166A45)], begin: Alignment.topRight, end: Alignment.bottomLeft), borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .08), blurRadius: 16, offset: const Offset(0, 5))]),
+        decoration: BoxDecoration(gradient: LinearGradient(colors: Theme.of(context).brightness == Brightness.dark ? [appPalette.tone(Color(0xFF203B2C)), appPalette.tone(Color(0xFF17291F))] : [appPalette.tone(Color(0xFF3E5646)), appPalette.tone(Color(0xFF166A46))], begin: Alignment.topRight, end: Alignment.bottomLeft), borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .08), blurRadius: 16, offset: const Offset(0, 5))]),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Icon(Icons.location_on_outlined, color: Color(0xFFE7D3AD), size: 18),
@@ -254,14 +266,14 @@ class _PrayerPageState extends State<PrayerPage> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
             decoration: BoxDecoration(
-              color: isNext ? (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF263D30) : const Color(0xFFEAF2EC)) : Theme.of(context).colorScheme.surface,
+              color: isNext ? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263D30)) : const Color(0xFFEAF2EC)) : Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(16),
               boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? .10 : .025), blurRadius: 9, offset: const Offset(0, 2))],
             ),
             child: Row(children: [
-              Icon(p.icon, color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF79C596) : gold), const SizedBox(width: 13),
+              Icon(p.icon, color: appPalette.icon), const SizedBox(width: 13),
               Expanded(child: Text(p.name, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700))),
-              if (isNext) SizedBox(width: 58, height: 28, child: Center(child: Text(tr('القادمة'), textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF9AD8B0) : green, fontSize: 10, fontWeight: FontWeight.bold)))),
+              if (isNext) SizedBox(width: 58, height: 28, child: Center(child: Text(tr('القادمة'), textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF9AD8B0)) : green, fontSize: 10, fontWeight: FontWeight.bold)))),
               Text(_formatTime(p.time), style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
             ]),
           );

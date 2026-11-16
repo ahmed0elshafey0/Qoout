@@ -1,3 +1,4 @@
+import '../app_palette.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -137,10 +138,10 @@ class _FeedbackPageState extends State<FeedbackPage> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: AlignmentDirectional.topStart,
                 end: AlignmentDirectional.bottomEnd,
-                colors: [Color(0xFF3E5646), Color(0xFF166A45)],
+                colors: [appPalette.tone(Color(0xFF3E5646)), appPalette.tone(Color(0xFF166A46))],
               ),
               borderRadius: BorderRadius.circular(20),
             ),
@@ -243,7 +244,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.image_outlined, color: colors.primary),
+                    Icon(Icons.image_outlined, color: appPalette.icon),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -306,6 +307,12 @@ class _FeedbackPageState extends State<FeedbackPage> {
                   ),
               ],
             ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            tr('يُرفق مع البلاغ موديل الهاتف والشركة المصنّعة وإصدار النظام للمساعدة في تشخيص المشكلة.',
+                'Your report includes the phone model, manufacturer and system version to help diagnose the issue.'),
+            style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11, height: 1.6),
           ),
           const SizedBox(height: 16),
           FilledButton.icon(

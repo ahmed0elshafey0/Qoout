@@ -1,3 +1,8 @@
+import 'widgets/clean_switch_theme.dart';
+import 'spoken_reminders_page.dart';
+import 'widgets/share_apk_button.dart';
+import 'quran/audio/audio_engine.dart';
+import 'library/islamic_library.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -6,12 +11,14 @@ import 'data/hadith_explanations.dart';
 import 'daily_hadith_provider.dart';
 import 'pages/asma_ul_husna_page.dart';
 import 'pages/calendar_page.dart';
-import 'pages/khatma_page.dart';
 import 'dua_library.dart';
 import 'hadith_library.dart';
 import 'notification_service.dart';
 import 'app_localizations.dart';
 import 'app_ticker.dart';
+import 'app_palette.dart';
+import 'widgets/dhikr_counter.dart';
+import 'widgets/dhikr_reader_layout.dart';
 import 'azan_settings_page.dart';
 import 'prayer_offsets_page.dart';
 import 'prayer_time_adjustments.dart';
@@ -19,12 +26,14 @@ import 'floating_adhkar_service.dart';
 import 'pages/zakat_calculator_page.dart';
 import 'pages/feedback_page.dart';
 import 'pages/quran_home_page.dart';
+import 'pages/tasabih_page.dart';
 import 'brand_avatar.dart';
 import 'background_reliability.dart';
 import 'fast_page_route.dart';
 import 'update_center_page.dart';
 import 'update_service.dart';
 import 'home_widget_service.dart';
+import 'location_access.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -99,6 +108,24 @@ final ValueNotifier<({double latitude, double longitude})?> appPrayerCoordinates
 
 bool _backgroundServicesStarted = false;
 
+@pragma('vm:entry-point')
+Future<void> notificationSchedulerMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  var success = false;
+  try {
+    final prefs = await QoootPrefs.instance();
+    await prefs.reload();
+    appLanguage.value = prefs.getString('app_language') ?? 'ar';
+    await DhikrNotifications.instance.rescheduleSavedSettingsIfNeeded();
+    await FloatingAdhkarService.rescheduleIfNeeded();
+    success = true;
+  } catch (error, stack) {
+    debugPrint('Background schedule refresh failed: $error\n$stack');
+  } finally {
+    await const MethodChannel('com.qoout/schedule_refresh').invokeMethod<void>('finished', success);
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await QoootPrefs.instance();
@@ -116,6 +143,7 @@ Future<void> main() async {
     await prefs.remove('qoout_profile_name');
     await prefs.remove('qoout_profile_image_path');
   }
+  await appPalette.load();
   appDarkMode.value = prefs.getBool('dark_mode') ?? false;
   appHapticsEnabled.value = prefs.getBool('qoout_haptics_enabled') ?? true;
   appFontScale.value = prefs.getDouble('font_scale') ?? 1.0;
@@ -141,8 +169,8 @@ Future<void> main() async {
   unawaited(QooutUpdateService.autoCheckAndDownloadIfEnabled());
 }
 
-const green = Color(0xFF166A45);
-const darkGreen = Color(0xFF3E5646);
+Color get green => appPalette.brand;
+Color get darkGreen => appPalette.secondary;
 const pageBg = Color(0xFFF9FAFB);
 const gold = Color(0xFF846D4A);
 const ink = Color(0xFF202923);

@@ -6,6 +6,7 @@ internal object AdhanRawResources {
 
     val voiceResourceIds: Map<String, Int> = mapOf(
         "quds_nour_al_din_hamza" to R.raw.quds_nour_al_din_hamza,
+        "nasr_el_din_tobar" to R.raw.nasr_el_din_tobar,
         "makkah_ali_ahmed_molla" to R.raw.makkah_ali_ahmed_molla,
         "quds_nagy_qazaz" to R.raw.quds_nagy_qazaz,
         "cairo_ahmed_hadad" to R.raw.cairo_ahmed_hadad,

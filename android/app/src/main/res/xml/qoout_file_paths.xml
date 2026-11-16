@@ -4,4 +4,6 @@
     <cache-path name="qoout_update_apks_legacy" path="qoout_updates/" />
     <cache-path name="qoout_share_images" path="qoout_share/" />
     <external-files-path name="qoout_update_downloads" path="Download/" />
+    <cache-path name="qoout_apk_share" path="qoout_apk_share/" />
+    <files-path name="custom_adhan" path="custom_adhan/" />
 </paths>

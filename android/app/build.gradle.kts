@@ -1,4 +1,5 @@
 import java.util.Locale
+import java.util.Base64
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -16,7 +17,7 @@ plugins {
 }
 
 /**
- * Copies and validates the nine source MP3 files into an Android raw-resource
+ * Copies and validates the ten source MP3 files into an Android raw-resource
  * directory. Android Gradle Plugin consumes this directory through the Variant
  * API, so generated resources are wired to resource merging correctly on AGP 9.
  */
@@ -33,6 +34,7 @@ abstract class GenerateQooutAdhanResourcesTask : DefaultTask() {
     fun generateResources() {
         val expectedFiles = listOf(
             "quds_nour_al_din_hamza",
+            "nasr_el_din_tobar",
             "makkah_ali_ahmed_molla",
             "quds_nagy_qazaz",
             "cairo_ahmed_hadad",
@@ -69,7 +71,7 @@ abstract class GenerateQooutAdhanResourcesTask : DefaultTask() {
             }.joinToString("; ")
             throw GradleException(
                 "Qoout adhan resources are incomplete in ${source.absolutePath} ($details). " +
-                    "Put the nine listed MP3 files directly inside the project-root azan folder, then rebuild."
+                    "Put the ten listed MP3 files directly inside the project-root azan folder, then rebuild."
             )
         }
 
@@ -93,10 +95,18 @@ abstract class GenerateQooutAdhanResourcesTask : DefaultTask() {
 // The source folder is <project-root>/azan (next to db).
 val syncQooutAdhanSounds = tasks.register<GenerateQooutAdhanResourcesTask>("syncQooutAdhanSounds") {
     group = "build setup"
-    description = "Validate and prepare the nine Qoout adhan MP3 files as Android raw resources."
+    description = "Validate and prepare the ten Qoout adhan MP3 files as Android raw resources."
     sourceDirectory.set(rootProject.layout.projectDirectory.dir("../azan"))
     outputDirectory.set(layout.buildDirectory.dir("generated/qooutAdhan/res"))
 }
+
+val updateConfigSource = rootProject.file("../lib/update_config.dart").readText()
+val defaultUpdateUrl = Regex("defaultValue: '([^']+)'").find(updateConfigSource)?.groupValues?.get(1)
+    ?: throw GradleException("Missing update manifest URL in update_config.dart")
+val updateUrl = (project.findProperty("dart-defines") as? String).orEmpty().split(',')
+    .mapNotNull { runCatching { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }.getOrNull() }
+    .firstOrNull { it.startsWith("QOOUT_UPDATE_MANIFEST_URL=") }
+    ?.substringAfter('=') ?: defaultUpdateUrl
 
 android {
     namespace = "com.example.dhikr_app"
@@ -109,7 +119,9 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    buildFeatures { buildConfig = true }
     defaultConfig {
+        buildConfigField("String", "QOOUT_UPDATE_MANIFEST_URL", "\"" + updateUrl + "\"")
         applicationId = "com.qoout.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion

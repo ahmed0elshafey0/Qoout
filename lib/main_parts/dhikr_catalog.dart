@@ -7,7 +7,7 @@ class DhikrCategoriesPage extends StatelessWidget {
     valueListenable: appLanguage,
     builder: (context, _, __) {
       final isDark = Theme.of(context).brightness == Brightness.dark;
-      final iconBackground = isDark ? const Color(0xFF263C30) : const Color(0xFFE9F2EC);
+      final iconBackground = isDark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC);
       final iconForeground = isDark ? const Color(0xFFD9C49A) : green;
       final hour = DateTime.now().hour;
       final String? suggestedTitle = hour >= 4 && hour < 12
@@ -18,7 +18,7 @@ class DhikrCategoriesPage extends StatelessWidget {
         if (suggestedTitle != null) ...[
           const SizedBox(height: 16),
           Material(
-            color: isDark ? const Color(0xFF1C3026) : const Color(0xFFEAF2ED),
+            color: isDark ? appPalette.tone(Color(0xFF1C3026)) : const Color(0xFFEAF2ED),
             borderRadius: BorderRadius.circular(18),
             child: InkWell(
               borderRadius: BorderRadius.circular(18),
@@ -30,12 +30,12 @@ class DhikrCategoriesPage extends StatelessWidget {
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF294334) : Colors.white,
+                      color: isDark ? appPalette.tone(Color(0xFF294334)) : Colors.white,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(
                       suggestedTitle == 'أذكار الصباح' ? Icons.wb_sunny_outlined : Icons.nightlight_outlined,
-                      color: isDark ? const Color(0xFFD9C49A) : green,
+                      color: appPalette.icon,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -54,7 +54,7 @@ class DhikrCategoriesPage extends StatelessWidget {
                       )),
                     ],
                   )),
-                  Icon(Icons.arrow_forward_ios_rounded, size: 16, color: iconForeground),
+                  Icon(Icons.arrow_forward_ios_rounded, size: 16, color: appPalette.icon),
                 ]),
               ),
             ),
@@ -64,6 +64,8 @@ class DhikrCategoriesPage extends StatelessWidget {
         FeatureCard(horizontal: true, icon: Icons.wb_sunny_outlined, title: tr('أذكار الصباح'), detail: tr('أذكار تبدأ بها يومك'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكار الصباح')),
         const SizedBox(height: 12),
         FeatureCard(horizontal: true, icon: Icons.nightlight_outlined, title: tr('أذكار المساء'), detail: tr('أذكار تختم بها يومك'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكار المساء')),
+        const SizedBox(height: 12),
+        FeatureCard(horizontal: true, icon: Icons.fingerprint_rounded, title: tr('تسابيح', 'Tasbih'), detail: tr('تسابيح نبوية مع عداد للجلسة وإجمالي محفوظ', 'Prophetic remembrances with session and lifetime counters'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'تسابيح')),
         const SizedBox(height: 12),
         FeatureCard(horizontal: true, icon: Icons.auto_stories, title: tr('أذكار من السنة'), detail: tr('الأذكار الواردة عن النبي ﷺ'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكار من السنة')),
         const SizedBox(height: 12),

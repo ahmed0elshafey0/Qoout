@@ -1,0 +1,104 @@
+{
+  "source": "https://www.mp3quran.net/api/v3/ayat_timing/reads",
+  "recordings": [
+    118,
+    112,
+    53,
+    30,
+    54,
+    31,
+    1
+  ],
+  "chapters": 798,
+  "verses": 43652,
+  "normalizations": [
+    {
+      "read": 118,
+      "surah": 1,
+      "type": "zero-based ayah numbering; Tawbah first ayah waveform-matched to EveryAyah"
+    },
+    {
+      "read": 112,
+      "surah": 9,
+      "type": "zero-based ayah numbering; Tawbah first ayah waveform-matched to EveryAyah"
+    },
+    {
+      "read": 31,
+      "surah": 9,
+      "type": "zero-based ayah numbering; Tawbah first ayah waveform-matched to EveryAyah"
+    }
+  ],
+  "repairs": [
+    {
+      "read": 31,
+      "surah": 12,
+      "type": "EveryAyah same-recording waveform alignment (>=2 independent windows per ayah)",
+      "ayahs": 111,
+      "evidence_sha256": "75ff8b69a0611ded85d7b2ac3b3469fae912e3cba5eec41a25a7a0180e3fc8c5"
+    },
+    {
+      "read": 31,
+      "surah": 65,
+      "type": "EveryAyah same-recording waveform alignment (>=2 independent windows per ayah)",
+      "ayahs": 12,
+      "evidence_sha256": "70b2d4f6e88eb41b7eb54fd11425fea789b0763cbcf8e2bd322916f32954e8ea"
+    },
+    {
+      "read": 31,
+      "surah": 91,
+      "type": "EveryAyah same-recording waveform alignment (>=2 independent windows per ayah)",
+      "ayahs": 15,
+      "evidence_sha256": "3711aa8b05dcf2bc3e19c4ab04f4c5d4db8a47bb7cf53d5caebbd0c048657434"
+    },
+    {
+      "read": 1,
+      "surah": 19,
+      "type": "Invalid final end replaced by measured MP3 duration",
+      "end_ms": 1379809
+    },
+    {
+      "read": 1,
+      "surah": 36,
+      "type": "Invalid final end replaced by measured MP3 duration",
+      "end_ms": 1241255
+    },
+    {
+      "read": 1,
+      "surah": 93,
+      "type": "Shared ayah 10/11 boundary repaired using 3 same-recording waveform matches",
+      "boundary_ms": 62437
+    }
+  ],
+  "checks": [
+    "Seven explicitly approved reciters only",
+    "798 complete chapter timing maps",
+    "43652 positive, non-overlapping verse intervals",
+    "No guessed proportional timing interpolation",
+    "138 Shuraim ayahs aligned against the actual downloaded MP3s",
+    "Audio URLs paired with the timed recording folders"
+  ],
+  "version": "1.4.96+126",
+  "validation": {
+    "pure_dart_checks": "PASS: 798 chapters / 43652 verse boundaries, range/repeat/transition checks",
+    "flutter_tests": {
+      "passed": 18,
+      "failed": 0,
+      "files": [
+        "quran_audio_test.dart",
+        "quran_metadata_test.dart",
+        "quran_qcf_test.dart",
+        "tafsir_store_test.dart"
+      ],
+      "asset_bundle": "--no-test-assets"
+    },
+    "dart_analysis_lib": {
+      "errors": 0,
+      "warnings": 9,
+      "note": "Warnings are existing code; SDK deprecation infos retained."
+    },
+    "android_xml": "Parsed manifest and new notification vector; media service/receiver registered",
+    "catalog_native_pairing": "PASS: exactly the same seven IDs and folders in Dart and Kotlin",
+    "android_apk_built": false,
+    "android_device_audio_notifications_tested": false
+  }
+}

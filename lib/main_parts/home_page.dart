@@ -291,7 +291,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _buildLocalizedHome(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dhikrIconBackground = isDark ? const Color(0xFF263C30) : const Color(0xFFE9F2EC);
+    final dhikrIconBackground = isDark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC);
     final dhikrIconForeground = isDark ? const Color(0xFFD9C49A) : green;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
@@ -316,7 +316,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [darkGreen, green], begin: Alignment.topRight, end: Alignment.bottomLeft),
+            gradient: LinearGradient(colors: [darkGreen, green], begin: Alignment.topRight, end: Alignment.bottomLeft),
             borderRadius: BorderRadius.circular(24),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -378,11 +378,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           iconColor: dhikrIconForeground,
           onTap: () => _open(context, 'أذكاري الخاصة'),
         ),
+        const SizedBox(height: 12),
+        FeatureCard(
+          horizontal: true,
+          icon: Icons.fingerprint_rounded,
+          title: tr('تسابيح', 'Tasbih'),
+          detail: tr('تسابيح نبوية مع عداد للجلسة وإجمالي محفوظ', 'Prophetic remembrances with session and lifetime counters'),
+          color: const Color(0xFFE9F2EC),
+          iconBackgroundColor: dhikrIconBackground,
+          iconColor: dhikrIconForeground,
+          onTap: () => _open(context, 'تسابيح'),
+        ),
         const SizedBox(height: 24),
         SectionHeading(title: tr('أدوات تهمك'), subtitle: tr('كل ما تحتاجه في مكان واحد')),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(child: _smallTool(context, Icons.explore_outlined, 'اتجاه القبلة', 'تعرّف على اتجاه الكعبة المشرفة', () => widget.onNavigate(2))),
+          Expanded(child: _smallTool(context, Icons.explore_outlined, 'اتجاه القبلة', 'تعرّف على اتجاه الكعبة المشرفة', () => openQiblaScreen(context))),
           const SizedBox(width: 12),
           Expanded(child: _smallTool(context, Icons.mosque_outlined, 'مواقيت الصلاة', 'اطّلع على مواقيت الصلوات', () => widget.onNavigate(3))),
         ]),
@@ -404,19 +415,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           showIconBackground: false,
           showShadow: false,
           onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => const ZakatCalculatorPage())),
-        ),
-        const SizedBox(height: 12),
-        FeatureCard(
-          horizontal: true,
-          icon: Icons.menu_book_rounded,
-          title: tr('الختمة'),
-          detail: tr('تابع تقدمك في قراءة القرآن الكريم'),
-          color: const Color(0xFFF1EEE8),
-          iconColor: gold,
-          iconSize: 25,
-          showIconBackground: false,
-          showShadow: false,
-          onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => const KhatmaPage())),
         ),
       ],
     );
@@ -458,7 +456,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Widget _quranLibraryButton(BuildContext context) => InkWell(
-    onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => const QuranHomePage())),
+    onTap: () => Navigator.of(context).push<QuranReaderExit>(FastPageRoute<QuranReaderExit>(builder: (_) => const QuranHomePage())),
     borderRadius: BorderRadius.circular(18),
     child: Container(
       padding: const EdgeInsets.all(16),
@@ -472,14 +470,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           width: 46,
           height: 46,
           decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF263C30) : const Color(0xFFE9F2EC),
+            color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Icon(
-            Icons.auto_stories_outlined,
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xFFD9C49A)
-                : green,
+            Icons.menu_book_outlined,
+            color: appPalette.icon,
             size: 25,
           ),
         ),
@@ -497,15 +493,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   );
 
   Widget _hadithLibraryButton(BuildContext context) => InkWell(
-    onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => const HadithLibraryPage())),
+    onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => const IslamicLibraryPage())),
     borderRadius: BorderRadius.circular(18),
     child: Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .45), width: .7)),
       child: Row(children: [
-        Container(width: 46, height: 46, decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF263C30) : const Color(0xFFE9F2EC), borderRadius: BorderRadius.circular(14)), child: Icon(Icons.menu_book_rounded, color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFFD9C49A) : green, size: 25)),
+        Container(width: 46, height: 46, decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC), borderRadius: BorderRadius.circular(14)), child: Icon(Icons.auto_stories_outlined, color: appPalette.icon, size: 25)),
         const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('الكتب', 'Books'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface, fontSize: 15.5)), const SizedBox(height: 4), Text(tr('حمّل كتب الحديث واقرأها دون اتصال'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.35))])),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('المكتبة', 'Library'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface, fontSize: 15.5)), const SizedBox(height: 4), Text(tr('حمّل كتب الحديث واقرأها دون اتصال'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.35))])),
         Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
       ]),
     ),
@@ -527,7 +523,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(icon, color: gold, size: 25),
+            Icon(icon, color: appPalette.icon, size: 25),
             const SizedBox(width: 8),
             Expanded(
               child: Column(

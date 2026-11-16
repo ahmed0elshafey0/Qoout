@@ -1,6 +1,7 @@
 package com.example.dhikr_app
 
 import androidx.core.content.FileProvider
+import androidx.core.app.NotificationManagerCompat
 
 import android.content.Context
 import android.content.ClipData
@@ -22,11 +23,11 @@ import android.os.Vibrator
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.provider.Settings
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
     companion object {
         private const val ADHAN_CHANNEL = "com.qoout/adhan_audio"
         private const val PROFILE_CHANNEL = "com.qoout/profile"
@@ -48,8 +49,23 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
     }
 
+    private val scheduleBridge by lazy { ScheduleBridge(applicationContext) }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        scheduleBridge.close()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notifications = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            for (channel in notifications.notificationChannels) {
+                channel.lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                notifications.createNotificationChannel(channel)
+            }
+        }
+        QuranAudioDownloads(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         // Daily update discovery runs in its own native receiver; it does not touch Adhan scheduling.
         QooutDailyUpdateScheduler.scheduleNext(this)
         val adhanChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ADHAN_CHANNEL)
@@ -80,7 +96,7 @@ class MainActivity : FlutterActivity() {
                         "getAvailableAdhanVoices" -> {
                             // These are static R.raw references, so release builds cannot
                             // silently omit the MP3 files from the APK resource table.
-                            result.success(AdhanRawResources.voiceResourceIds.keys.toList())
+                            result.success(AdhanRawResources.voiceResourceIds.keys.toList() + CustomAdhanStore.list(this).map { it.getValue("key") })
                         }
                         "previewAdhan" -> {
                             val voice = call.argument<String>("voice")
@@ -126,6 +142,17 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(updateDirectory.absolutePath)
                     }
+                    "controlledUpdate" -> {
+                        val action = call.argument<String>("action") ?: "pause"
+                        val url = call.argument<String>("url")
+                        if (action == "cancel" || action == "pause") {
+                            UpdateDownloadService.stopTransfer(this, action == "cancel") { result.success(null) }
+                        } else {
+                            UpdateDownloadService.control(this, action, url)
+                            result.success(mapOf("downloadId" to -84, "filePath" to UpdateDownloadService.file(this).absolutePath))
+                        }
+                    }
+                    "controlledUpdateSnapshot" -> result.success(UpdateDownloadService.snapshot(this))
                     "enqueueBackgroundApkDownload" -> {
                         val url = call.argument<String>("url")?.trim()
                             ?: throw IllegalArgumentException("Missing update APK URL")
@@ -344,8 +371,34 @@ class MainActivity : FlutterActivity() {
 
         val backgroundChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BACKGROUND_CHANNEL)
         backgroundChannel.setMethodCallHandler { call, result ->
+            if (call.method != "getDeviceInfo" && scheduleBridge.handle(call, result)) return@setMethodCallHandler
             try {
                 when (call.method) {
+                    "getNotificationSoundUri" -> {
+                        result.success(android.media.RingtoneManager.getActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString())
+                    }
+                    "listCustomAdhan" -> result.success(CustomAdhanStore.list(this))
+                    "importCustomAdhan" -> CustomAdhanStore.pick(this, result)
+                    "deleteCustomAdhan" -> { CustomAdhanStore.delete(this, call.argument<String>("key") ?: ""); result.success(null) }
+                    "getDeviceInfo" -> {
+                        result.success(mapOf(
+                            "manufacturer" to Build.MANUFACTURER,
+                            "brand" to Build.BRAND,
+                            "model" to Build.MODEL,
+                            "systemVersion" to "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                            "timezoneId" to java.util.TimeZone.getDefault().id,
+                        ))
+                    }
+                    "replaceDhikrReminders" -> {
+                        val group = call.argument<String>("group")
+                            ?: throw IllegalArgumentException("Missing reminder group")
+                        val events = call.argument<List<Map<String, Any?>>>("events") ?: emptyList()
+                        result.success(DhikrReminderScheduler.replaceGroup(this, group, events))
+                    }
+                    "cancelDhikrReminders" -> {
+                        DhikrReminderScheduler.cancelAll(this)
+                        result.success(null)
+                    }
                     "getBackgroundStatus" -> {
                         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -412,6 +465,42 @@ class MainActivity : FlutterActivity() {
                         startActivity(intent)
                         result.success(null)
                     }
+                    "quranMediaNotificationsEnabled" -> {
+                        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                        var enabled = NotificationManagerCompat.from(this).areNotificationsEnabled()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val channelId = "com.qoout.quran_audio_silent_v2"
+                            var channel = manager.getNotificationChannel(channelId)
+                            if (channel == null) {
+                                val previous = manager.getNotificationChannel("com.qoout.quran_audio")
+                                val importance = if (previous?.importance == NotificationManager.IMPORTANCE_NONE)
+                                    NotificationManager.IMPORTANCE_NONE else NotificationManager.IMPORTANCE_LOW
+                                channel = android.app.NotificationChannel(channelId, "تلاوة القرآن الكريم", importance).apply {
+                                    description = "أدوات تشغيل تلاوة القرآن في الإشعارات وشاشة القفل"
+                                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                                    setShowBadge(true)
+                                    setSound(null, null)
+                                    enableVibration(false)
+                                    enableLights(false)
+                                }
+                                manager.createNotificationChannel(channel)
+                            }
+                            enabled = enabled && channel.importance != NotificationManager.IMPORTANCE_NONE
+                        }
+                        result.success(enabled)
+                    }
+                    "openQuranNotificationSettings" -> {
+                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                putExtra(Settings.EXTRA_CHANNEL_ID, "com.qoout.quran_audio_silent_v2")
+                            }
+                        } else {
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply { data = Uri.parse("package:$packageName") }
+                        }
+                        startActivity(intent)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
@@ -422,6 +511,7 @@ class MainActivity : FlutterActivity() {
         val shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL)
         shareChannel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "shareApk" -> ApkShare.share(this, result)
                 "shareText" -> {
                     val text = call.argument<String>("text")?.trim().orEmpty()
                     val title = call.argument<String>("title")?.trim().orEmpty()
@@ -556,6 +646,7 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Deprecated by Android, but kept for compatibility with the current FlutterActivity result flow")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (CustomAdhanStore.receive(this, requestCode, resultCode, data)) return
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != PROFILE_PICK_REQUEST) return
         val callback = pendingProfilePickResult

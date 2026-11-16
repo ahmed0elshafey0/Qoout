@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:package_info_plus/package_info_plus.dart';
 import 'qoout_prefs.dart';
+import 'device_info_service.dart';
 
 /// Sends Qoout feedback reports through the project's Google Apps Script.
 ///
@@ -43,6 +44,7 @@ class QooutSupportService {
 
     final packageInfo = await PackageInfo.fromPlatform();
     final installationId = await _getInstallationId();
+    final device = await QooutDeviceInfo.read();
 
     final payload = <String, dynamic>{
       'installationId': installationId,
@@ -50,8 +52,12 @@ class QooutSupportService {
       'message': message.trim(),
       'appVersion': packageInfo.version,
       'versionCode': packageInfo.buildNumber,
-      'deviceModel': Platform.operatingSystem,
-      'androidVersion': Platform.operatingSystemVersion,
+      'deviceManufacturer': device.manufacturer,
+      'deviceBrand': device.brand,
+      'deviceModel': device.model,
+      'androidVersion': device.systemVersion,
+      'timezoneId': device.timezoneId,
+      'timezoneOffsetMinutes': DateTime.now().timeZoneOffset.inMinutes,
       'locale': Platform.localeName,
       // Honeypot field. Keep it empty for genuine in-app submissions.
       'website': '',

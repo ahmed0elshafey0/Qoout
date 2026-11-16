@@ -24,6 +24,8 @@ if (-not $versionLine -or $versionLine -notmatch '^\s*version\s*:\s*["'']?(\d+\.
     throw 'Could not read the app version from pubspec.yaml. Expected format: version: MAJOR.MINOR.PATCH+BUILD'
 }
 $appVersion = $Matches[1]
+if ($versionLine -notmatch '\+(\d+)') { throw 'Missing versionCode in pubspec.yaml.' }
+$appVersionCode = [int]$Matches[1]
 $manifestPath = Join-Path $projectRoot 'android\app\src\main\AndroidManifest.xml'
 $manifestText = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8
 if ($manifestText -notmatch '(?s)<meta-data\s+android:name="io\.flutter\.embedding\.android\.EnableImpeller"\s+android:value="false"\s*/>') {
@@ -76,6 +78,17 @@ if ($env:QOOUT_UPDATE_MANIFEST_URL) {
     $buildArguments += "--dart-define=QOOUT_UPDATE_MANIFEST_URL=$($env:QOOUT_UPDATE_MANIFEST_URL)"
     Write-Host 'Using update manifest URL from QOOUT_UPDATE_MANIFEST_URL.' -ForegroundColor DarkGray
 }
+$keyRoot = if ($env:ANDROID_USER_HOME) { $env:ANDROID_USER_HOME } else { Join-Path $env:USERPROFILE '.android' }
+$currentKey = Join-Path $keyRoot 'debug.keystore'
+$backupKey = Join-Path $projectRoot 'signing-backup\debug.keystore'
+if (Test-Path -LiteralPath $backupKey) {
+    if (-not (Test-Path -LiteralPath $currentKey)) {
+        throw 'The original signing key is missing. Restore your existing key from signing-backup before building.'
+    }
+    if ((Get-FileHash -LiteralPath $backupKey).Hash -ne (Get-FileHash -LiteralPath $currentKey).Hash) {
+        throw 'Signing key differs from the saved original. Restore the original key to preserve installed-app updates.'
+    }
+}
 Write-Host "Running: flutter $($buildArguments -join ' ')" -ForegroundColor Cyan
 & $flutterExecutable @buildArguments
 if ($LASTEXITCODE -ne 0) {
@@ -93,6 +106,31 @@ if (-not $builtApk) {
 
 New-Item -ItemType Directory -Path $releaseDirectory -Force | Out-Null
 Copy-Item -LiteralPath $builtApk -Destination $finalApk -Force
+
+# Publish this generated manifest with this exact APK; never use an empty hash.
+$update = Get-Content -LiteralPath (Join-Path $projectRoot 'qoout_update.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$update.latestVersion = $appVersion
+$update.versionCode = $appVersionCode
+$update.apkSha256 = (Get-FileHash -LiteralPath $finalApk -Algorithm SHA256).Hash.ToLowerInvariant()
+$update.releaseDate = Get-Date -Format 'yyyy-MM-dd'
+$updateJson = $update | ConvertTo-Json -Depth 10
+[IO.File]::WriteAllText((Join-Path $releaseDirectory 'qoout_update.json'), $updateJson, (New-Object Text.UTF8Encoding($false)))
+[IO.File]::WriteAllText((Join-Path $projectRoot 'qoout_update.json'), $updateJson, (New-Object Text.UTF8Encoding($false)))
+Write-Host 'Verified update manifest created: release\qoout_update.json' -ForegroundColor Green
+
+# Preserve the existing default signing key; never generate or replace a key here.
+$keyRoot = if ($env:ANDROID_USER_HOME) { $env:ANDROID_USER_HOME } else { Join-Path $env:USERPROFILE '.android' }
+$currentKey = Join-Path $keyRoot 'debug.keystore'
+$backupDirectory = Join-Path $projectRoot 'signing-backup'
+$backupKey = Join-Path $backupDirectory 'debug.keystore'
+if (Test-Path -LiteralPath $currentKey) {
+    New-Item -ItemType Directory -Path $backupDirectory -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $backupKey)) {
+        Copy-Item -LiteralPath $currentKey -Destination $backupKey
+        Write-Host 'Existing signing key backed up privately in signing-backup. Keep it safe; do not publish it.' -ForegroundColor Yellow
+    }
+}
+
 
 Write-Host ''
 Write-Host 'APK created successfully:' -ForegroundColor Green

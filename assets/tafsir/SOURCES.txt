@@ -1,0 +1,15 @@
+مصادر بيانات التفاسير
+
+Quranic Universal Library (QUL):
+https://qul.tarteel.ai/resources/tafsir/251 — المختصر
+https://qul.tarteel.ai/resources/tafsir/38 — الميسر
+https://qul.tarteel.ai/resources/tafsir/308 — السعدي
+https://qul.tarteel.ai/resources/tafsir/22 — ابن كثير
+
+نسخة التوزيع المثبتة:
+https://github.com/spa5k/tafsir_api/tree/v1.2.1
+يستورد هذا المشروع بيانات الموارد المذكورة ويوفرها بصيغة JSON.
+أسماء التفاسير ونسبتها إلى مؤلفيها محفوظة؛ النص لا يُعاد تأليفه أو تلخيصه.
+ترخيص كود المصدر لا يُنسب تلقائيًا إلى متون التفاسير؛ حقوق النصوص والطبعات تبقى لأصحابها وشروط مصادرها.
+
+نص الآية وخطوطها من حزمة qcf_quran الموجودة مسبقًا في التطبيق.

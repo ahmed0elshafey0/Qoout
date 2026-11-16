@@ -1,7 +1,7 @@
-name: dhikr_app
-description: تطبيق أذكار - المرحلة الأولى (واجهات المستخدم)
+name: qoout
+description: تطبيق قُوت للقرآن الكريم والأذكار والصلاة والمكتبة الإسلامية
 publish_to: 'none'
-version: 1.4.80+110
+version: 1.5.34+168
 environment:
   sdk: '>=3.3.0 <4.0.0'
 
@@ -12,6 +12,8 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.3
+  sqflite: ^2.4.2
+  sqlite3: ^3.1.0
   archive: ^3.6.1
   path_provider: ^2.1.5
   adhan: ^2.0.0+1
@@ -27,15 +29,49 @@ dependencies:
   crypto: ^3.0.8
   image_picker: ^1.2.4
   qcf_quran: ^0.0.5
+  just_audio: ^0.10.6
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  sqflite_common_ffi: ^2.4.7
 
 flutter:
   uses-material-design: true
   fonts:
+    - family: KFGQPC Uthman Taha Naskh
+      fonts:
+        - asset: assets/fonts/kfgqpc_uthman_taha/UthmanTahaNaskh-Regular.otf
+          weight: 400
+        - asset: assets/fonts/kfgqpc_uthman_taha/UthmanTahaNaskh-Bold.otf
+          weight: 700
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/roboto/Roboto-variable.ttf
+          weight: 400
+        - asset: assets/fonts/roboto/Roboto-variable.ttf
+          weight: 500
+        - asset: assets/fonts/roboto/Roboto-variable.ttf
+          weight: 600
+        - asset: assets/fonts/roboto/Roboto-variable.ttf
+          weight: 700
+        - asset: assets/fonts/roboto/Roboto-variable.ttf
+          weight: 900
+    - family: NotoSansArabic
+      fonts:
+        - asset: assets/fonts/noto_sans_arabic/NotoSansArabic-variable.ttf
+          weight: 400
+        - asset: assets/fonts/noto_sans_arabic/NotoSansArabic-variable.ttf
+          weight: 500
+        - asset: assets/fonts/noto_sans_arabic/NotoSansArabic-variable.ttf
+          weight: 600
+        - asset: assets/fonts/noto_sans_arabic/NotoSansArabic-variable.ttf
+          weight: 700
+        - asset: assets/fonts/noto_sans_arabic/NotoSansArabic-variable.ttf
+          weight: 900
     - family: TS Hiba
       fonts:
         - asset: assets/fonts/ts_hiba/TS-Hiba-Light.otf
@@ -111,6 +147,12 @@ flutter:
         - asset: assets/fonts/el_messiri/ElMessiri-variable.ttf
           weight: 700
   assets:
+    - assets/zakat/
+    - sounds/
+    - sound/
+    - assets/quran_audio/
+    - assets/quran_frames/
+    - assets/tafsir/download_manifest.json
     - assets/fonts/licenses/
     - assets/fonts/tajawal/
     - assets/fonts/cairo/
@@ -119,9 +161,11 @@ flutter:
     - assets/fonts/alexandria/
     - assets/fonts/almarai/
     - assets/fonts/el_messiri/
+    - assets/branding/qoout_logo.svg
     - assets/branding/qoout_icon.png
     - assets/branding/qoout_profile_default.png
     - assets/kaaba.svg
+    - assets/icons/prayer_beads.svg
     - assets/duas/duas.json
     - assets/data/ahadith.json
 

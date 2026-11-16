@@ -290,7 +290,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
             IconButton(
               tooltip: tr('إضافة ذكر'),
               onPressed: () => _showEditor(),
-              icon: Icon(Icons.add_circle_outline, color: green),
+              icon: Icon(Icons.add_circle_outline, color: appPalette.icon),
             ),
         ],
       ),
@@ -304,13 +304,13 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
             )
           : null,
       body: loading
-          ? const Center(child: CircularProgressIndicator(color: green))
+          ? Center(child: CircularProgressIndicator(color: appPalette.icon))
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 90),
               children: [
                 Container(
                   padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1C3026) : const Color(0xFFEAF2ED), borderRadius: BorderRadius.circular(18)),
+                  decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF1C3026)) : const Color(0xFFEAF2ED), borderRadius: BorderRadius.circular(18)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(isCustomList ? tr('قائمة أذكارك الخاصة') : tr('تابع أذكارك خطوة بخطوة'),
                       style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 16)),
@@ -323,7 +323,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                         borderRadius: BorderRadius.circular(10),
                         child: LinearProgressIndicator(
                           value: entries.isEmpty ? 0 : completed / entries.length,
-                          minHeight: 7, backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF34483B) : const Color(0xFFFFFFFF), color: _dhikrProgressColor(entries.isEmpty ? 0 : completed / entries.length),
+                          minHeight: 7, backgroundColor: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF34483B)) : const Color(0xFFFFFFFF), color: _dhikrProgressColor(entries.isEmpty ? 0 : completed / entries.length),
                         ),
                       ),
                     ],
@@ -335,7 +335,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                     padding: const EdgeInsets.all(28),
                     decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .45), width: .7)),
                     child: Column(children: [
-                      const Icon(Icons.edit_note_rounded, size: 48, color: gold),
+                      Icon(Icons.edit_note_rounded, size: 48, color: appPalette.icon),
                       SizedBox(height: 10),
                       Text(tr('لم تُضف أي أذكار بعد'), style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 16)),
                       SizedBox(height: 5),
@@ -395,7 +395,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                         child: LinearProgressIndicator(
                           value: groupProgress,
                           minHeight: 7,
-                          backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF26372E) : const Color(0xFFF0F2F0),
+                          backgroundColor: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF26372E)) : const Color(0xFFF0F2F0),
                           color: groupColor,
                         ),
                       ),
@@ -411,7 +411,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                           return Container(
                             margin: const EdgeInsets.only(bottom: 10),
                             child: Material(
-                              color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF202D25) : const Color(0xFFFBFCFB),
+                              color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF202D25)) : const Color(0xFFFBFCFB),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16),
                                 side: BorderSide(color: isComplete ? green.withValues(alpha: .55) : Theme.of(context).dividerColor.withValues(alpha: .35)),
@@ -428,7 +428,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                                         IconButton(
                                           tooltip: tr('تعديل'),
                                           onPressed: () => _showEditor(editIndex: index),
-                                          icon: Icon(Icons.edit_outlined, color: gold),
+                                          icon: Icon(Icons.edit_outlined, color: appPalette.icon),
                                         ),
                                         IconButton(
                                           tooltip: tr('حذف'),
@@ -453,7 +453,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                                       child: ExpansionTile(
                                         tilePadding: EdgeInsets.zero,
                                         childrenPadding: const EdgeInsets.only(bottom: 8),
-                                        leading: Icon(Icons.info_outline, color: gold, size: 19),
+                                        leading: Icon(Icons.info_outline, color: appPalette.icon, size: 19),
                                         title: Text(
                                           tr('فضل الذكر ومصدره'),
                                           style: TextStyle(
@@ -507,7 +507,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                                         value: progress,
                                         minHeight: 6,
                                         backgroundColor: Theme.of(context).brightness == Brightness.dark
-                                            ? const Color(0xFF26372E)
+                                            ? appPalette.tone(Color(0xFF26372E))
                                             : const Color(0xFFF0F2F0),
                                         color: _dhikrProgressColor(progress),
                                       ),
@@ -541,11 +541,11 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                                           style: FilledButton.styleFrom(
                                             backgroundColor: green,
                                             disabledBackgroundColor: Theme.of(context).brightness == Brightness.dark
-                                                ? const Color(0xFF294334)
+                                                ? appPalette.tone(Color(0xFF294334))
                                                 : const Color(0xFFE9EFEA),
                                             foregroundColor: Colors.white,
                                             disabledForegroundColor: Theme.of(context).brightness == Brightness.dark
-                                                ? const Color(0xFFBCE8CB)
+                                                ? appPalette.tone(Color(0xFFBCE8CB))
                                                 : green,
                                             padding: const EdgeInsets.symmetric(vertical: 13),
                                           ),

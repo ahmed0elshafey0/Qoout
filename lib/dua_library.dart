@@ -1,3 +1,4 @@
+import 'app_palette.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'app_localizations.dart';
 
 const Color _duaAccent = Color(0xFF846D4A);
-const Color _duaGreen = Color(0xFF166A45);
+Color get _duaGreen => appPalette.tone(Color(0xFF166A46));
 const String _duasAsset = 'assets/duas/duas.json';
 const MethodChannel _duaShareChannel = MethodChannel('com.qoout/share');
 
@@ -22,9 +23,9 @@ class DuaLibraryShortcut extends StatelessWidget {
     final colors = theme.colorScheme;
 
     return InkWell(
-      onTap: () => Navigator.of(context).push(
-        FastPageRoute<void>(builder: (_) => const DuaLibraryPage()),
-      ),
+      onTap: () => Navigator.of(
+        context,
+      ).push(FastPageRoute<void>(builder: (_) => const DuaLibraryPage())),
       borderRadius: BorderRadius.circular(18),
       child: Container(
         width: double.infinity,
@@ -43,12 +44,14 @@ class DuaLibraryShortcut extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF263C30) : const Color(0xFFE9F2EC),
+                color: isDark
+                    ? appPalette.tone(Color(0xFF263C30))
+                    : const Color(0xFFE9F2EC),
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Icon(
                 Icons.volunteer_activism_outlined,
-                color: isDark ? const Color(0xFFD9C49A) : const Color(0xFF166A45),
+                color: appPalette.icon,
                 size: 25,
               ),
             ),
@@ -68,12 +71,21 @@ class DuaLibraryShortcut extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     tr('تصفّح الأدعية حسب الأبواب وابحث عن دعاء'),
-                    style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.35),
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: 12,
+                      height: 1.35,
+                    ),
                   ),
                 ],
               ),
             ),
-            Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, color: colors.onSurfaceVariant),
+            Icon(
+              isEnglish
+                  ? Icons.chevron_right_rounded
+                  : Icons.chevron_left_rounded,
+              color: colors.onSurfaceVariant,
+            ),
           ],
         ),
       ),
@@ -129,8 +141,8 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
         future: _dataFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(
-              child: CircularProgressIndicator(color: _duaGreen),
+            return Center(
+              child: CircularProgressIndicator(color: appPalette.icon),
             );
           }
           if (snapshot.hasError || !snapshot.hasData) {
@@ -143,8 +155,8 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
           final scopedItems = _selectedSectionId == 'all'
               ? data.items
               : data.items
-                  .where((item) => item.sectionId == _selectedSectionId)
-                  .toList(growable: false);
+                    .where((item) => item.sectionId == _selectedSectionId)
+                    .toList(growable: false);
           final searchResults = hasQuery
               ? _searchDuas(scopedItems, query, _requireAllWords)
               : const <_DuaItem>[];
@@ -160,8 +172,11 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(19),
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF3E5646), Color(0xFF166A45)],
+                        gradient: LinearGradient(
+                          colors: [
+                            appPalette.tone(Color(0xFF3E5646)),
+                            appPalette.tone(Color(0xFF166A46)),
+                          ],
                           begin: Alignment.topRight,
                           end: Alignment.bottomLeft,
                         ),
@@ -179,7 +194,9 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
                           ),
                           const SizedBox(height: 5),
                           Text(
-                            tr('أدعية شاملة جامعة من الكتاب والسنة وآثار السلف'),
+                            tr(
+                              'أدعية شاملة جامعة من الكتاب والسنة وآثار السلف',
+                            ),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -188,7 +205,9 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            isEnglish ? '${data.sections.length} chapters · ${data.items.length} duas' : '${data.sections.length} بابًا · ${data.items.length} دعاءً',
+                            isEnglish
+                                ? '${data.sections.length} chapters · ${data.items.length} duas'
+                                : '${data.sections.length} بابًا · ${data.items.length} دعاءً',
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: .86),
                               fontSize: 11,
@@ -200,13 +219,17 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: _searchController,
-                      textDirection: isEnglish ? TextDirection.ltr : TextDirection.rtl,
+                      textDirection: isEnglish
+                          ? TextDirection.ltr
+                          : TextDirection.rtl,
                       textInputAction: TextInputAction.search,
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: tr('ابحث عن دعاء أو كلمة منه...'),
-                        prefixIcon: const Icon(Icons.search_rounded,
-                            color: _duaAccent),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: appPalette.icon,
+                        ),
                         suffixIcon: _searchController.text.isEmpty
                             ? null
                             : IconButton(
@@ -231,8 +254,8 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(
-                            color: _duaGreen,
+                          borderSide: BorderSide(
+                            color: appPalette.icon,
                             width: 1.3,
                           ),
                         ),
@@ -247,9 +270,9 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
                             isExpanded: true,
                             decoration: InputDecoration(
                               labelText: tr('تصفية حسب الباب'),
-                              prefixIcon: const Icon(
+                              prefixIcon: Icon(
                                 Icons.filter_list_rounded,
-                                color: _duaAccent,
+                                color: appPalette.icon,
                               ),
                               filled: true,
                               fillColor: theme.colorScheme.surface,
@@ -294,17 +317,15 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
                               label: Text(tr('أي كلمة')),
                               selected: !_requireAllWords,
                               selectedColor: _duaGreen.withValues(alpha: .15),
-                              onSelected: (_) => setState(
-                                () => _requireAllWords = false,
-                              ),
+                              onSelected: (_) =>
+                                  setState(() => _requireAllWords = false),
                             ),
                             ChoiceChip(
                               label: Text(tr('كل الكلمات')),
                               selected: _requireAllWords,
                               selectedColor: _duaGreen.withValues(alpha: .15),
-                              onSelected: (_) => setState(
-                                () => _requireAllWords = true,
-                              ),
+                              onSelected: (_) =>
+                                  setState(() => _requireAllWords = true),
                             ),
                           ],
                         ),
@@ -329,8 +350,8 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
     final sections = _selectedSectionId == 'all'
         ? data.sections
         : data.sections
-            .where((section) => section.id == _selectedSectionId)
-            .toList(growable: false);
+              .where((section) => section.id == _selectedSectionId)
+              .toList(growable: false);
 
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -356,10 +377,7 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
     );
   }
 
-  Widget _buildSearchResults(
-    List<_DuaItem> results,
-    _DuaLibraryData data,
-  ) {
+  Widget _buildSearchResults(List<_DuaItem> results, _DuaLibraryData data) {
     if (results.isEmpty) {
       return const _NoDuaResults();
     }
@@ -465,19 +483,23 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(isEnglish
-              ? 'Could not open sharing: ${error.message ?? ''}'
-              : 'تعذّرت مشاركة الدعاء: ${error.message ?? ''}'),
+          content: Text(
+            isEnglish
+                ? 'Could not open sharing: ${error.message ?? ''}'
+                : 'تعذّرت مشاركة الدعاء: ${error.message ?? ''}',
+          ),
         ),
       );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(tr(
-            'المشاركة غير متاحة على هذا الجهاز.',
-            'Sharing is not available on this device.',
-          )),
+          content: Text(
+            tr(
+              'المشاركة غير متاحة على هذا الجهاز.',
+              'Sharing is not available on this device.',
+            ),
+          ),
         ),
       );
     }
@@ -494,9 +516,7 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: .42),
-        ),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: .42)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -510,10 +530,12 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _DuaMetaChip(
-                      label: isEnglish ? 'Dua ${index + 1}' : 'الدعاء ${index + 1}',
+                      label: isEnglish
+                          ? 'Dua ${index + 1}'
+                          : 'الدعاء ${index + 1}',
                       color: colors.primary,
                     ),
-                    _DuaMetaChip(label: sectionTitle, color: _duaAccent),
+                    _DuaMetaChip(label: sectionTitle, color: appPalette.icon),
                   ],
                 ),
               ),
@@ -521,13 +543,13 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
                 tooltip: tr('نسخ الدعاء', 'Copy dua'),
                 visualDensity: VisualDensity.compact,
                 onPressed: () => _copyDua(index),
-                icon: Icon(Icons.copy_all_outlined, color: colors.primary),
+                icon: Icon(Icons.copy_all_outlined, color: appPalette.icon),
               ),
               IconButton(
                 tooltip: tr('مشاركة الدعاء', 'Share dua'),
                 visualDensity: VisualDensity.compact,
                 onPressed: () => _shareDua(index),
-                icon: Icon(Icons.share_outlined, color: colors.primary),
+                icon: Icon(Icons.share_outlined, color: appPalette.icon),
               ),
             ],
           ),
@@ -555,7 +577,9 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
       return Scaffold(
         appBar: AppBar(title: Text(widget.title)),
         body: Center(
-          child: Text(tr('لا توجد أدعية في هذا الباب.', 'No duas in this chapter.')),
+          child: Text(
+            tr('لا توجد أدعية في هذا الباب.', 'No duas in this chapter.'),
+          ),
         ),
       );
     }
@@ -573,10 +597,9 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
               onPageChanged: (index) => setState(() => _currentPage = index),
               itemBuilder: (context, pageIndex) {
                 final firstIndex = pageIndex * _duasPerPage;
-                final lastExclusive =
-                    (firstIndex + _duasPerPage)
-                        .clamp(0, widget.items.length)
-                        .toInt();
+                final lastExclusive = (firstIndex + _duasPerPage)
+                    .clamp(0, widget.items.length)
+                    .toInt();
 
                 return SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
@@ -584,9 +607,11 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var duaIndex = firstIndex;
-                          duaIndex < lastExclusive;
-                          duaIndex++) ...[
+                      for (
+                        var duaIndex = firstIndex;
+                        duaIndex < lastExclusive;
+                        duaIndex++
+                      ) ...[
                         _buildDuaCard(context, duaIndex, colors),
                         if (duaIndex < lastExclusive - 1)
                           const SizedBox(height: 12),
@@ -609,15 +634,20 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
                     onPressed: _currentPage == 0
                         ? null
                         : () => _pageController.previousPage(
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOutCubic,
-                            ),
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                          ),
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest.withValues(alpha: .55),
+                      color: colors.surfaceContainerHighest.withValues(
+                        alpha: .55,
+                      ),
                       borderRadius: BorderRadius.circular(24),
                     ),
                     child: Text(
@@ -630,9 +660,9 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
                     onPressed: _currentPage >= _pageCount - 1
                         ? null
                         : () => _pageController.nextPage(
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOutCubic,
-                            ),
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                          ),
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),
                 ],
@@ -652,19 +682,19 @@ class _DuaMetaChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        constraints: const BoxConstraints(maxWidth: 220),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .10),
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12),
-        ),
-      );
+    constraints: const BoxConstraints(maxWidth: 220),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .10),
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12),
+    ),
+  );
 }
 
 class _DuaSearchResultTile extends StatelessWidget {
@@ -687,7 +717,9 @@ class _DuaSearchResultTile extends StatelessWidget {
       color: colors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Theme.of(context).dividerColor.withValues(alpha: .35)),
+        side: BorderSide(
+          color: Theme.of(context).dividerColor.withValues(alpha: .35),
+        ),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -697,7 +729,14 @@ class _DuaSearchResultTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(sectionTitle, style: const TextStyle(color: _duaAccent, fontSize: 11, fontWeight: FontWeight.w700)),
+              Text(
+                sectionTitle,
+                style: TextStyle(
+                  color: appPalette.icon,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 7),
               Text(
                 item.text,
@@ -705,13 +744,21 @@ class _DuaSearchResultTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.justify,
-                style: TextStyle(color: colors.onSurface, fontSize: 16, height: 1.8),
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: 16,
+                  height: 1.8,
+                ),
               ),
               const SizedBox(height: 5),
               Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
-                    color: colors.onSurfaceVariant),
+                child: Icon(
+                  isEnglish
+                      ? Icons.chevron_right_rounded
+                      : Icons.chevron_left_rounded,
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -723,7 +770,7 @@ class _DuaSearchResultTile extends StatelessWidget {
 
 class _DuaLibraryData {
   _DuaLibraryData({required this.sections, required this.items})
-      : sectionById = {for (final section in sections) section.id: section};
+    : sectionById = {for (final section in sections) section.id: section};
 
   final List<_DuaSection> sections;
   final List<_DuaItem> items;
@@ -738,7 +785,11 @@ class _DuaLibraryData {
       final allItems = <_DuaItem>[];
       var itemOrder = 1;
 
-      for (var sectionIndex = 0; sectionIndex < sourceIndex.length; sectionIndex++) {
+      for (
+        var sectionIndex = 0;
+        sectionIndex < sourceIndex.length;
+        sectionIndex++
+      ) {
         final sourceTitle = sourceIndex[sectionIndex];
         if (sourceTitle is! String) {
           throw const FormatException('Invalid section title in الفهرس.');
@@ -782,7 +833,9 @@ class _DuaLibraryData {
         sections.add(section);
       }
       if (sections.isEmpty || allItems.isEmpty) {
-        throw const FormatException('The supplied dua JSON contains no content.');
+        throw const FormatException(
+          'The supplied dua JSON contains no content.',
+        );
       }
       return _DuaLibraryData(sections: sections, items: allItems);
     }
@@ -823,11 +876,11 @@ class _DuaSection {
   List<_DuaItem> items = const [];
 
   factory _DuaSection.fromJson(Map<String, dynamic> json) => _DuaSection(
-        id: json['id'] as String,
-        title: json['title'] as String,
-        startPage: json['startPage'] as int,
-        endPage: json['endPage'] as int,
-      );
+    id: json['id'] as String,
+    title: json['title'] as String,
+    startPage: json['startPage'] as int,
+    endPage: json['endPage'] as int,
+  );
 }
 
 class _DuaItem {
@@ -845,11 +898,11 @@ class _DuaItem {
   final String normalizedText;
 
   factory _DuaItem.fromJson(Map<String, dynamic> json) => _DuaItem(
-        id: json['id'] as String,
-        page: json['page'] as int,
-        sectionId: json['sectionId'] as String,
-        text: json['text'] as String,
-      );
+    id: json['id'] as String,
+    page: json['page'] as int,
+    sectionId: json['sectionId'] as String,
+    text: json['text'] as String,
+  );
 }
 
 List<_DuaItem> _searchDuas(
@@ -860,7 +913,7 @@ List<_DuaItem> _searchDuas(
   final queryWords = query.split(' ').where((word) => word.length >= 2).toSet();
   if (queryWords.isEmpty) return const [];
 
-  final ranked = <({ _DuaItem item, int matches, double score })>[];
+  final ranked = <({_DuaItem item, int matches, double score})>[];
   for (final item in items) {
     final candidateWords = item.normalizedText
         .split(' ')
@@ -989,13 +1042,13 @@ class _DuaSectionTile extends StatelessWidget {
                 height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _duaAccent.withValues(alpha: .13),
+                  color: appPalette.icon.withValues(alpha: .13),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Text(
                   '$index',
-                  style: const TextStyle(
-                    color: _duaAccent,
+                  style: TextStyle(
+                    color: appPalette.icon,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -1025,7 +1078,9 @@ class _DuaSectionTile extends StatelessWidget {
                 ),
               ),
               Icon(
-                isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+                isEnglish
+                    ? Icons.chevron_right_rounded
+                    : Icons.chevron_left_rounded,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ],
@@ -1041,35 +1096,37 @@ class _NoDuaResults extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.search_off_rounded,
-                size: 42,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                tr('لم نعثر على نتائج'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                tr('جرّب كلمة أقصر أو غيّر الفلترة. البحث يتجاهل التشكيل والهمزات ويقارب الكلمات المتشابهة.'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                  height: 1.8,
-                ),
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.search_off_rounded,
+            size: 42,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-        ),
-      );
+          const SizedBox(height: 10),
+          Text(
+            tr('لم نعثر على نتائج'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr(
+              'جرّب كلمة أقصر أو غيّر الفلترة. البحث يتجاهل التشكيل والهمزات ويقارب الكلمات المتشابهة.',
+            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12,
+              height: 1.8,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _DuaLoadError extends StatelessWidget {
@@ -1079,34 +1136,34 @@ class _DuaLoadError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.error_outline_rounded,
-                color: Colors.redAccent,
-                size: 40,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                tr('تعذّر تحميل الأدعية', 'Could not load duas'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                tr('تحقّق من وجود assets/duas/duas.json ثم حاول مرة أخرى.'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(onPressed: onRetry, child: Text(tr('إعادة المحاولة'))),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            color: Colors.redAccent,
+            size: 40,
           ),
-        ),
-      );
+          const SizedBox(height: 10),
+          Text(
+            tr('تعذّر تحميل الأدعية', 'Could not load duas'),
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr('تحقّق من وجود assets/duas/duas.json ثم حاول مرة أخرى.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: onRetry, child: Text(tr('إعادة المحاولة'))),
+        ],
+      ),
+    ),
+  );
 }

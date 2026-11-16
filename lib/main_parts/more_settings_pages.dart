@@ -8,10 +8,9 @@ class MorePage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        PageTitle(
-          title: tr('المزيد'),
-          subtitle: tr('إعدادات التطبيق والأدوات الإضافية', 'App settings and additional tools'),
-        ),
+        Row(textDirection: TextDirection.ltr, crossAxisAlignment: CrossAxisAlignment.start,
+          children: [const ShareApkButton(), const SizedBox(width: 10),
+            Expanded(child: PageTitle(title: tr('المزيد'), subtitle: tr('إعدادات التطبيق والأدوات الإضافية', 'App settings and additional tools')))]),
         const SizedBox(height: 20),
         _moreTile(
           context,
@@ -50,6 +49,13 @@ class MorePage extends StatelessWidget {
           'ضبط يدوي لأوقات الصلاة',
           'قدّم أو أخّر توقيت كل صلاة بالدقائق',
           onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => const PrayerOffsetsPage())),
+        ),
+        _moreTile(
+          context,
+          Icons.explore_outlined,
+          'القبلة',
+          'تعرّف على اتجاه الكعبة المشرفة',
+          onTap: () => openQiblaScreen(context),
         ),
         _moreTile(
           context,
@@ -97,7 +103,7 @@ class MorePage extends StatelessWidget {
       child: ListTile(
         onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-        leading: Icon(icon, color: gold, size: 25),
+        leading: Icon(icon, color: appPalette.icon, size: 25),
         title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Text(tr(subtitle), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11)),
         trailing: Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded),
@@ -110,6 +116,7 @@ class AppSettingsPage extends StatelessWidget {
   const AppSettingsPage({super.key});
 
   Future<void> _saveDark(bool value) async {
+    appPalette.setDark(value);
     appDarkMode.value = value;
     final prefs = await QoootPrefs.instance();
     await prefs.setBool('dark_mode', value);
@@ -180,7 +187,7 @@ class AppSettingsPage extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 visualDensity: VisualDensity.compact,
-                secondary: Icon(enabled ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: gold),
+                secondary: Icon(enabled ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: appPalette.icon),
                 title: Text(tr('الوضع الليلي', 'Dark mode'), style: const TextStyle(fontWeight: FontWeight.w800)),
                 subtitle: Text(
                   enabled ? tr('الوضع الداكن مُفعّل', 'Dark appearance is on') : tr('الوضع الفاتح مُفعّل', 'Light appearance is on'),
@@ -191,6 +198,14 @@ class AppSettingsPage extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          _sectionCard(context, title: tr('الألوان المميزة', 'Accent colors'), icon: Icons.palette_outlined,
+            child: Wrap(spacing: 10, children: [
+              for (final choice in appPalette.dark ? ['green', 'cyan'] : ['green', 'gold'])
+                ChoiceChip(label: Text(choice == 'green' ? tr('الأخضر', 'Green') : choice == 'cyan' ? tr('السماوي', 'Cyan') : tr('الذهبي', 'Gold')),
+                  selected: choice == (appPalette.dark ? appPalette.night : appPalette.light),
+                  onSelected: (_) => appPalette.choose(choice)),
+            ])),
           const SizedBox(height: 12),
           _sectionCard(
             context,
@@ -273,17 +288,17 @@ class AppSettingsPage extends StatelessWidget {
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
                     items: [
-                      DropdownMenuItem(value: 'Roboto', child: Text(tr('روبوتو', 'Roboto'))),
-                      DropdownMenuItem(value: 'TS Hiba', child: Text(tr('تي إس هبة', 'TS Hiba Font'))),
-                      DropdownMenuItem(value: 'Tajawal', child: Text(tr('تجوال', 'Tajawal'))),
-                      DropdownMenuItem(value: 'Cairo', child: Text(tr('كايرو', 'Cairo'))),
-                      DropdownMenuItem(value: 'Amiri', child: Text(tr('أميري', 'Amiri'))),
-                      DropdownMenuItem(value: 'NotoNaskhArabic', child: Text(tr('نوتو نسخ العربي', 'Noto Naskh Arabic'))),
-                      DropdownMenuItem(value: 'IBMPlexSansArabic', child: Text(tr('آي بي إم بليكس العربي', 'IBM Plex Sans Arabic'))),
-                      DropdownMenuItem(value: 'ReadexPro', child: Text(tr('ريدكس برو', 'Readex Pro'))),
-                      DropdownMenuItem(value: 'Alexandria', child: Text(tr('الإسكندرية', 'Alexandria'))),
-                      DropdownMenuItem(value: 'Almarai', child: Text(tr('المراعي', 'Almarai'))),
-                      DropdownMenuItem(value: 'ElMessiri', child: Text(tr('المصري', 'El Messiri'))),
+                      DropdownMenuItem(value: 'Roboto', child: Text(tr('روبوتو', 'Roboto'), style: const TextStyle(fontFamily: 'Roboto'))),
+                      DropdownMenuItem(value: 'TS Hiba', child: Text(tr('تي إس هبة', 'TS Hiba Font'), style: const TextStyle(fontFamily: 'TS Hiba'))),
+                      DropdownMenuItem(value: 'Tajawal', child: Text(tr('تجوال', 'Tajawal'), style: const TextStyle(fontFamily: 'Tajawal'))),
+                      DropdownMenuItem(value: 'Cairo', child: Text(tr('كايرو', 'Cairo'), style: const TextStyle(fontFamily: 'Cairo'))),
+                      DropdownMenuItem(value: 'Amiri', child: Text(tr('أميري', 'Amiri'), style: const TextStyle(fontFamily: 'Amiri'))),
+                      DropdownMenuItem(value: 'NotoNaskhArabic', child: Text(tr('نوتو نسخ العربي', 'Noto Naskh Arabic'), style: const TextStyle(fontFamily: 'NotoNaskhArabic'))),
+                      DropdownMenuItem(value: 'IBMPlexSansArabic', child: Text(tr('آي بي إم بليكس العربي', 'IBM Plex Sans Arabic'), style: const TextStyle(fontFamily: 'IBMPlexSansArabic'))),
+                      DropdownMenuItem(value: 'ReadexPro', child: Text(tr('ريدكس برو', 'Readex Pro'), style: const TextStyle(fontFamily: 'ReadexPro'))),
+                      DropdownMenuItem(value: 'Alexandria', child: Text(tr('الإسكندرية', 'Alexandria'), style: const TextStyle(fontFamily: 'Alexandria'))),
+                      DropdownMenuItem(value: 'Almarai', child: Text(tr('المراعي', 'Almarai'), style: const TextStyle(fontFamily: 'Almarai'))),
+                      DropdownMenuItem(value: 'ElMessiri', child: Text(tr('المصري', 'El Messiri'), style: const TextStyle(fontFamily: 'ElMessiri'))),
                     ],
                     onChanged: (value) {
                       if (value != null) _saveFontFamily(value);
@@ -388,7 +403,7 @@ class AppSettingsPage extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: colors.primary),
+              Icon(icon, color: appPalette.icon),
               const SizedBox(width: 9),
               Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: colors.onSurface)),
             ],

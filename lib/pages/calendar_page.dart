@@ -1,3 +1,4 @@
+import '../app_palette.dart';
 import 'package:flutter/material.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:geocoding/geocoding.dart';
@@ -308,7 +309,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 Text(_hijriLabel(_selected), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13)),
                 if (selectedEvents.isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  ...selectedEvents.map((event) => Row(children: [Icon(Icons.celebration_outlined, color: _calendarGold, size: 18), const SizedBox(width: 7), Expanded(child: Text(isEnglish ? event.en : event.ar, style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w700)))])),
+                  ...selectedEvents.map((event) => Row(children: [Icon(Icons.celebration_outlined, color: appPalette.icon, size: 18), const SizedBox(width: 7), Expanded(child: Text(isEnglish ? event.en : event.ar, style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w700)))])),
                 ],
               ]),
             ),

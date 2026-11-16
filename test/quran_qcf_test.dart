@@ -18,7 +18,8 @@ void main() {
 
     test('returns page ranges and Arabic text for a known ayah', () {
       expect(getPageData(1), isNotEmpty);
-      expect(getVerse(1, 1), contains('بِسْمِ'));
+      // QCF's Uthmani text uses Quranic open sukun U+06E1 here.
+      expect(getVerse(1, 1), contains('بِسۡمِ'));
       expect(getVerseQCF(1, 1), isNotEmpty);
       expect(getVerseNumberQCF(1, 1), isNotEmpty);
     });

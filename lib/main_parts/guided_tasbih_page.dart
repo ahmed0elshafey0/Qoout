@@ -352,14 +352,14 @@ class _GuidedTasbihPageState extends State<GuidedTasbihPage> with WidgetsBinding
                 fontWeight: FontWeight.w800,
               )),
               const SizedBox(height: 14),
-              Text(tr('الفضل'), style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+              Text(tr('الفضل'), style: TextStyle(color: green, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               Text(entry.virtue, textDirection: TextDirection.rtl, style: TextStyle(
                 color: Theme.of(sheetContext).colorScheme.onSurface,
                 height: 1.8,
               )),
               const SizedBox(height: 14),
-              Text(tr('المصدر'), style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+              Text(tr('المصدر'), style: TextStyle(color: green, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               Text(entry.source, textDirection: TextDirection.rtl, style: TextStyle(
                 color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
@@ -407,204 +407,137 @@ class _GuidedTasbihPageState extends State<GuidedTasbihPage> with WidgetsBinding
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: green))
+          ? Center(child: CircularProgressIndicator(color: appPalette.icon))
           : widget.items.isEmpty
               ? Center(child: Text(tr('لا توجد أذكار في هذه المجموعة.')))
               : allDone
                   ? _buildCompletionView(context)
-                  : SafeArea(
-                      top: false,
-                      child: LayoutBuilder(builder: (context, constraints) {
-                        final availableHeight = constraints.maxHeight;
-                        // Keep the counter slightly smaller while reserving
-                        // the remaining vertical space for the dhikr text and
-                        // a bottom-anchored action row.
-                        final ringSize = math.min(
-                          constraints.maxWidth * .62,
-                          availableHeight * .32,
-                        ).clamp(100.0, 230.0).toDouble();
-                        final prayerHintHeight = _isAfterPrayer ? 18.0 : 0.0;
-                        const chipsHeight = 44.0;
-                        const progressHeight = 30.0;
-                        const noteHeight = 20.0;
-                        const controlsHeight = 48.0;
-
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 6, 18, 4),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SizedBox(
-                                height: chipsHeight,
-                                child: ListView.separated(
-                                  controller: _itemsScrollController,
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: widget.items.length,
-                                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                                  itemBuilder: (context, index) {
-                                    final item = widget.items[index];
-                                    final isSelected = index == _currentIndex;
-                                    final itemCount = _counts[item.storageIndex] ?? 0;
-                                    final isDone = itemCount >= item.entry.target;
-                                    return Center(
-                                      child: Container(
-                                        key: _itemKeys[index],
-                                        child: ChoiceChip(
-                                          selected: isSelected,
-                                          showCheckmark: false,
-                                          onSelected: (_) => _selectItem(index),
-                                          selectedColor: green,
-                                          backgroundColor: isDark ? const Color(0xFF202D25) : const Color(0xFFF0F2F0),
-                                          side: BorderSide(color: isSelected ? green : Theme.of(context).dividerColor.withValues(alpha: .25)),
-                                          label: Row(mainAxisSize: MainAxisSize.min, children: [
-                                            SizedBox(
-                                              width: isDone && !isSelected ? 18 : 0,
-                                              height: 18,
-                                              child: AnimatedSwitcher(
-                                                duration: const Duration(milliseconds: 135),
-                                                switchInCurve: Curves.easeOutCubic,
-                                                switchOutCurve: Curves.easeIn,
-                                                transitionBuilder: (child, animation) => FadeTransition(
-                                                  opacity: animation,
-                                                  child: ScaleTransition(scale: animation, child: child),
-                                                ),
-                                                child: isDone && !isSelected
-                                                    ? const Icon(Icons.check_circle_rounded, key: ValueKey('done'), size: 14, color: green)
-                                                    : const SizedBox(key: ValueKey('not_done'), width: 0, height: 14),
-                                              ),
-                                            ),
-                                            if (isDone && !isSelected) const SizedBox(width: 2),
-                                            Text(_shortDhikrLabel(item.entry, index), maxLines: 1, overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                                color: isSelected ? Colors.white : onSurface,
-                                              )),
-                                          ]),
-                                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  : DhikrReaderLayout(
+                    key: ValueKey(_currentIndex),
+                    header: Column(mainAxisSize: MainAxisSize.min, children: [
+                      SizedBox(
+                        height: 44,
+                        child: ListView.separated(
+                          controller: _itemsScrollController,
+                          scrollDirection: Axis.horizontal,
+                          itemCount: widget.items.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (context, index) {
+                            final item = widget.items[index];
+                            final isSelected = index == _currentIndex;
+                            final itemCount = _counts[item.storageIndex] ?? 0;
+                            final isDone = itemCount >= item.entry.target;
+                            return Center(
+                              child: Container(
+                                key: _itemKeys[index],
+                                child: ChoiceChip(
+                                  selected: isSelected,
+                                  showCheckmark: false,
+                                  onSelected: (_) => _selectItem(index),
+                                  selectedColor: green,
+                                  backgroundColor: isDark ? appPalette.tone(Color(0xFF202D25)) : const Color(0xFFF0F2F0),
+                                  side: BorderSide(color: isSelected ? green : Theme.of(context).dividerColor.withValues(alpha: .25)),
+                                  label: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    SizedBox(
+                                      width: isDone && !isSelected ? 18 : 0,
+                                      height: 18,
+                                      child: AnimatedSwitcher(
+                                        duration: const Duration(milliseconds: 135),
+                                        switchInCurve: Curves.easeOutCubic,
+                                        switchOutCurve: Curves.easeIn,
+                                        transitionBuilder: (child, animation) => FadeTransition(
+                                          opacity: animation,
+                                          child: ScaleTransition(scale: animation, child: child),
                                         ),
+                                        child: isDone && !isSelected
+                                            ? Icon(Icons.check_circle_rounded, key: ValueKey('done'), size: 14, color: appPalette.icon)
+                                            : const SizedBox(key: ValueKey('not_done'), width: 0, height: 14),
                                       ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              SizedBox(
-                                height: progressHeight,
-                                child: ValueListenableBuilder<double>(
-                                  valueListenable: _overallProgressValue,
-                                  builder: (context, overallProgress, _) => Row(
-                                    children: [
-                                      Text(
-                                        isEnglish
-                                            ? 'Dhikr ${_currentIndex + 1} of ${widget.items.length}'
-                                            : 'الذكر ${_currentIndex + 1} من ${widget.items.length}',
-                                        maxLines: 1,
-                                        style: TextStyle(color: onSurface, fontWeight: FontWeight.w800, fontSize: 12),
-                                      ),
-                                      const SizedBox(width: 9),
-                                      Expanded(
-                                        child: ClipRRect(
-                                          borderRadius: BorderRadius.circular(10),
-                                          child: LinearProgressIndicator(
-                                            value: overallProgress,
-                                            minHeight: 6,
-                                            backgroundColor: isDark ? const Color(0xFF26372E) : const Color(0xFFF0F2F0),
-                                            color: _dhikrProgressColor(overallProgress),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 9),
-                                      SizedBox(
-                                        width: 34,
-                                        child: Text(
-                                          isEnglish ? '${(overallProgress * 100).round()}%' : '${(overallProgress * 100).round()}٪',
-                                          textAlign: TextAlign.end,
-                                          maxLines: 1,
-                                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700, fontSize: 12),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              if (_isAfterPrayer) ...[
-                                const SizedBox(height: 4),
-                                SizedBox(
-                                  height: prayerHintHeight,
-                                  child: Align(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    child: Text(
-                                      _afterPrayerCycleId.startsWith('no_location_')
-                                          ? (isEnglish ? 'Set your location to reset this routine at the next adhan.' : 'حدّد موقعك ليُعاد ضبط هذا الورد عند الأذان التالي.')
-                                          : (isEnglish ? 'This routine resets at the next adhan.' : 'يُعاد ضبط هذا الورد عند الأذان التالي.'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10),
                                     ),
-                                  ),
+                                    if (isDone && !isSelected) const SizedBox(width: 2),
+                                    Text(_shortDhikrLabel(item.entry, index), maxLines: 1, overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isSelected ? Colors.white : onSurface,
+                                      )),
+                                  ]),
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                                 ),
-                              ],
-                              const SizedBox(height: 8),
-                              // This transparent reading area takes all remaining
-                              // height. Only its own contents scroll; the circle
-                              // and action row remain anchored below it.
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height: 30,
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _overallProgressValue,
+                          builder: (context, overallProgress, _) => Row(
+                            children: [
+                              Text(
+                                isEnglish
+                                    ? 'Dhikr ${_currentIndex + 1} of ${widget.items.length}'
+                                    : 'الذكر ${_currentIndex + 1} من ${widget.items.length}',
+                                maxLines: 1,
+                                style: TextStyle(color: onSurface, fontWeight: FontWeight.w800, fontSize: 12),
+                              ),
+                              const SizedBox(width: 9),
                               Expanded(
-                                child: SizedBox(
-                                  width: double.infinity,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                    child: LayoutBuilder(builder: (context, cardConstraints) => Scrollbar(
-                                      child: SingleChildScrollView(
-                                        physics: const BouncingScrollPhysics(),
-                                        child: ConstrainedBox(
-                                          constraints: BoxConstraints(minHeight: cardConstraints.maxHeight),
-                                          child: Center(
-                                            child: Text(
-                                              currentItem!.entry.text,
-                                              textDirection: TextDirection.rtl,
-                                              textAlign: TextAlign.center,
-                                              style: TextStyle(
-                                                color: onSurface,
-                                                fontSize: 20,
-                                                height: 1.9,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    )),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: LinearProgressIndicator(
+                                    value: overallProgress,
+                                    minHeight: 6,
+                                    backgroundColor: isDark ? appPalette.tone(Color(0xFF26372E)) : const Color(0xFFF0F2F0),
+                                    color: _dhikrProgressColor(overallProgress),
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              _GuidedTasbihCounter(
-                                countListenable: _activeCount,
-                                target: target,
-                                ringSize: ringSize,
-                                isDark: isDark,
-                                isEnglish: isEnglish,
-                                countColor: onSurface,
-                                onTap: _increment,
-                              ),
-                              // Keep the note comfortably separated from the ring,
-                              // then place the action row immediately underneath.
-                              const SizedBox(height: 22),
+                              const SizedBox(width: 9),
                               SizedBox(
-                                height: noteHeight,
+                                width: 34,
                                 child: Text(
-                                  currentItem!.entry.note,
-                                  textAlign: TextAlign.center,
+                                  isEnglish ? '${(overallProgress * 100).round()}%' : '${(overallProgress * 100).round()}٪',
+                                  textAlign: TextAlign.end,
                                   maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10.5),
+                                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w700, fontSize: 12),
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              SizedBox(
-                                height: controlsHeight,
-                                child: Row(
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_isAfterPrayer) ...[
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          height: 18,
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              _afterPrayerCycleId.startsWith('no_location_')
+                                  ? (isEnglish ? 'Set your location to reset this routine at the next adhan.' : 'حدّد موقعك ليُعاد ضبط هذا الورد عند الأذان التالي.')
+                                  : (isEnglish ? 'This routine resets at the next adhan.' : 'يُعاد ضبط هذا الورد عند الأذان التالي.'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10),
+                            ),
+                          ),
+                        ),
+                      ],
+
+                    ]),
+                    text: currentItem!.entry.text,
+                    counterBuilder: (context, ringSize) => _GuidedTasbihCounter(
+                      countListenable: _activeCount, target: target, ringSize: ringSize,
+                      isDark: isDark, isEnglish: isEnglish, countColor: onSurface,
+                      onTap: _increment,
+                    ),
+                    note: Text(currentItem.entry.note, textAlign: TextAlign.center,
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10.5)),
+                    controls: Row(
                                   children: [
                                     ValueListenableBuilder<int>(
                                       valueListenable: _activeCount,
@@ -616,7 +549,7 @@ class _GuidedTasbihPageState extends State<GuidedTasbihPage> with WidgetsBinding
                                           constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                                           padding: EdgeInsets.zero,
                                           style: IconButton.styleFrom(
-                                            backgroundColor: isDark ? const Color(0xFF26372E) : const Color(0xFFF0F2F0),
+                                            backgroundColor: isDark ? appPalette.tone(Color(0xFF26372E)) : const Color(0xFFF0F2F0),
                                             foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
                                           ),
                                           icon: const Icon(Icons.restart_alt_rounded, size: 21),
@@ -655,12 +588,7 @@ class _GuidedTasbihPageState extends State<GuidedTasbihPage> with WidgetsBinding
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ),
+                  ),
     );
   }
 
@@ -676,10 +604,10 @@ class _GuidedTasbihPageState extends State<GuidedTasbihPage> with WidgetsBinding
               width: 112,
               height: 112,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF203D2C) : const Color(0xFFE4F1E8),
+                color: isDark ? appPalette.tone(Color(0xFF203D2C)) : const Color(0xFFE4F1E8),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.check_rounded, color: green, size: 64),
+              child: Icon(Icons.check_rounded, color: appPalette.icon, size: 64),
             ),
             const SizedBox(height: 22),
             Text(tr('اكتمل الورد'), style: TextStyle(
@@ -736,15 +664,7 @@ class _GuidedTasbihPageState extends State<GuidedTasbihPage> with WidgetsBinding
 
 /// A self-contained counter surface. A tap updates only this widget and the
 /// routine progress notifier, avoiding a full-page rebuild on every count.
-class _GuidedTasbihCounter extends StatefulWidget {
-  final ValueListenable<int> countListenable;
-  final int target;
-  final double ringSize;
-  final bool isDark;
-  final bool isEnglish;
-  final Color countColor;
-  final VoidCallback? onTap;
-
+class _GuidedTasbihCounter extends StatelessWidget {
   const _GuidedTasbihCounter({
     required this.countListenable,
     required this.target,
@@ -755,135 +675,27 @@ class _GuidedTasbihCounter extends StatefulWidget {
     required this.onTap,
   });
 
+  final ValueListenable<int> countListenable;
+  final int target;
+  final double ringSize;
+  final bool isDark;
+  final bool isEnglish;
+  final Color countColor;
+  final VoidCallback? onTap;
+
   @override
-  State<_GuidedTasbihCounter> createState() => _GuidedTasbihCounterState();
-}
-
-class _GuidedTasbihCounterState extends State<_GuidedTasbihCounter> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final ringSize = widget.ringSize;
-    final isDark = widget.isDark;
-    final countColor = widget.countColor;
-
-    return Center(
-      child: AnimatedScale(
-        scale: _pressed ? .955 : 1,
-        duration: const Duration(milliseconds: 95),
-        curve: Curves.easeOutCubic,
-        child: SizedBox.square(
-          dimension: ringSize,
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: widget.onTap,
-              onHighlightChanged: (value) {
-                if (mounted && _pressed != value) {
-                  setState(() => _pressed = value);
-                }
-              },
-              child: ValueListenableBuilder<int>(
-                valueListenable: widget.countListenable,
-                builder: (context, currentCount, _) {
-                  final progress = (currentCount / widget.target).clamp(0.0, 1.0).toDouble();
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: ringSize - 28,
-                        height: ringSize - 28,
-                        decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF202D25) : const Color(0xFFEFF1EF),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      SizedBox.square(
-                        dimension: ringSize,
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween<double>(begin: 0, end: progress),
-                          duration: const Duration(milliseconds: 165),
-                          curve: Curves.easeOutCubic,
-                          builder: (context, animatedProgress, _) => CircularProgressIndicator(
-                            value: animatedProgress,
-                            strokeWidth: 10,
-                            strokeCap: StrokeCap.round,
-                            backgroundColor: isDark ? const Color(0xFF34483B) : const Color(0xFFF8F9F8),
-                            color: _dhikrProgressColor(progress),
-                          ),
-                        ),
-                      ),
-                      // Keep the current count anchored at the exact center
-                      // of the circle. The target and completion labels are
-                      // independently positioned below it so they never push
-                      // the large number upward.
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 125),
-                        switchInCurve: Curves.easeOutBack,
-                        switchOutCurve: Curves.easeIn,
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: ScaleTransition(
-                            scale: Tween<double>(begin: .72, end: 1).animate(animation),
-                            child: child,
-                          ),
-                        ),
-                        child: Center(
-                          key: ValueKey<int>(currentCount),
-                          child: Text(
-                            '$currentCount',
-                            style: TextStyle(
-                              // Android's built-in serif face gives the digits
-                              // the bold, slab-like character of the reference.
-                              fontFamily: 'serif',
-                              color: countColor,
-                              fontSize: ringSize * .30,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -1.6,
-                              height: 1.05,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: ringSize * .64,
-                        left: 0,
-                        right: 0,
-                        child: IgnorePointer(
-                          child: Text(
-                            widget.isEnglish ? 'of ${widget.target}' : 'من ${widget.target}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (currentCount >= widget.target)
-                        Positioned(
-                          bottom: ringSize * .12,
-                          left: 0,
-                          right: 0,
-                          child: IgnorePointer(
-                            child: Text(
-                              tr('اكتمل الذكر ✓'),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: green, fontSize: 10, fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: countListenable,
+    builder: (context, count, _) => DhikrCounter(
+      count: '$count',
+      target: '$target',
+      progress: (count / target).clamp(0.0, 1.0).toDouble(),
+      ringSize: ringSize,
+      isDark: isDark,
+      isEnglish: isEnglish,
+      countColor: countColor,
+      onTap: onTap,
+      showCompletion: count >= target,
+    ),
+  );
 }

@@ -5,161 +5,185 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Durable queue: validate first, journal before touching Android, rollback on failure. */
 internal object AdhanAlarmScheduler {
     private const val PREFS = "qoout_adhan_native_schedule"
-    private const val KEY_ALARMS = "alarms_json"
+    private const val KEY = "alarms_json"
+    private const val JOURNAL = "replacement_json"
+    private const val MAX_DELAY = 15 * 60_000L
 
-    fun replaceSchedules(context: Context, alarms: List<Map<String, Any?>>): Int {
-        cancelStored(context)
-        val json = JSONArray()
-        var scheduledCount = 0
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun load(c: Context) = JSONArray(prefs(c).getString(KEY, "[]") ?: "[]")
+
+    private fun rows(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }
+
+    private fun save(c: Context, a: JSONArray) {
+        check(prefs(c).edit().putString(KEY, a.toString()).remove(JOURNAL).commit()) {
+            "Cannot save adhan queue"
+        }
+    }
+
+    @Synchronized
+    fun replaceSchedules(c: Context, alarms: List<Map<String, Any?>>): Int =
+        replace(c, alarms, null)
+
+    @Synchronized
+    fun updateSchedules(c: Context, alarms: List<Map<String, Any?>>, replaceIds: List<Int>): Int =
+        replace(c, alarms, replaceIds.toSet())
+
+    private fun replace(c: Context, alarms: List<Map<String, Any?>>, ids: Set<Int>?): Int {
         val now = System.currentTimeMillis()
-
-        alarms.forEach { alarm ->
-            val id = (alarm["id"] as? Number)?.toInt() ?: return@forEach
-            val atMillis = (alarm["atMillis"] as? Number)?.toLong() ?: return@forEach
-            val voice = (alarm["voice"] as? String).orEmpty()
-            val prayer = (alarm["prayer"] as? String).orEmpty()
-            if (atMillis <= now || voice.isBlank() || prayer.isBlank()) return@forEach
-
-            val item = JSONObject()
-                .put("id", id)
-                .put("atMillis", atMillis)
-                .put("voice", voice)
-                .put("prayer", prayer)
-            json.put(item)
-            scheduleOne(context, id, atMillis, voice, prayer)
-            scheduledCount++
-        }
-
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_ALARMS, json.toString())
-            .apply()
-        return scheduledCount
-    }
-
-
-    fun updateSchedules(
-        context: Context,
-        alarms: List<Map<String, Any?>>,
-        replaceIds: List<Int>
-    ): Int {
-        val replaceSet = replaceIds.toSet()
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val existingRaw = prefs.getString(KEY_ALARMS, null)
-        val existing = try { JSONArray(existingRaw ?: "[]") } catch (_: Exception) { JSONArray() }
-        val merged = JSONArray()
-        val now = System.currentTimeMillis()
-
-        for (index in 0 until existing.length()) {
-            val item = existing.optJSONObject(index) ?: continue
-            val id = item.optInt("id", -1)
-            if (id in replaceSet) {
-                if (id >= 0) cancelOne(context, id)
-                continue
+        val incoming =
+            alarms
+                .map { JSONObject(it) }
+                .onEach {
+                    require(it.getInt("id") in 310000..310179)
+                    require(
+                        it.getString("voice").isNotBlank() && it.getString("prayer").isNotBlank()
+                    )
+                    require(ids == null || it.getInt("id") in ids)
+                    it.getLong("atMillis")
+                }
+                .filter { it.getLong("atMillis") > now }
+        require(incoming.map { it.getInt("id") }.toSet().size == incoming.size)
+        val old = load(c)
+        val kept =
+            rows(old).filter {
+                ids != null && it.getInt("id") !in ids && it.getLong("atMillis") > now
             }
-            if (id >= 0 && item.optLong("atMillis", 0L) > now) merged.put(item)
-        }
-
-        var scheduledCount = 0
-        alarms.forEach { alarm ->
-            val id = (alarm["id"] as? Number)?.toInt() ?: return@forEach
-            val atMillis = (alarm["atMillis"] as? Number)?.toLong() ?: return@forEach
-            val voice = (alarm["voice"] as? String).orEmpty()
-            val prayer = (alarm["prayer"] as? String).orEmpty()
-            if (id !in replaceSet || atMillis <= now || voice.isBlank() || prayer.isBlank()) return@forEach
-            val item = JSONObject()
-                .put("id", id)
-                .put("atMillis", atMillis)
-                .put("voice", voice)
-                .put("prayer", prayer)
-            merged.put(item)
-            scheduleOne(context, id, atMillis, voice, prayer)
-            scheduledCount++
-        }
-
-        prefs.edit().putString(KEY_ALARMS, merged.toString()).apply()
-        return scheduledCount
-    }
-
-    fun restoreSchedules(context: Context) {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_ALARMS, null) ?: return
-        val json = try { JSONArray(raw) } catch (_: Exception) { return }
-        val now = System.currentTimeMillis()
-        for (index in 0 until json.length()) {
-            val item = json.optJSONObject(index) ?: continue
-            val id = item.optInt("id", -1)
-            val atMillis = item.optLong("atMillis", 0L)
-            val voice = item.optString("voice", "")
-            val prayer = item.optString("prayer", "")
-            if (id >= 0 && atMillis > now && voice.isNotBlank() && prayer.isNotBlank()) {
-                scheduleOne(context, id, atMillis, voice, prayer)
-            }
-        }
-    }
-
-    fun cancelStored(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY_ALARMS, null)
-        if (!raw.isNullOrBlank()) {
-            val json = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
-            for (index in 0 until json.length()) {
-                val id = json.optJSONObject(index)?.optInt("id", -1) ?: -1
-                if (id >= 0) cancelOne(context, id)
-            }
-        }
-        prefs.edit().remove(KEY_ALARMS).apply()
-    }
-
-    private fun scheduleOne(context: Context, id: Int, atMillis: Long, voice: String, prayer: String) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, AdhanAlarmReceiver::class.java).apply {
-            action = "${context.packageName}.ACTION_PLAY_ADHAN_$id"
-            putExtra(AdhanNotificationController.EXTRA_VOICE, voice)
-            putExtra(AdhanNotificationController.EXTRA_PRAYER, prayer)
-            putExtra(AdhanNotificationController.EXTRA_PREVIEW, false)
-            putExtra(AdhanNotificationController.EXTRA_NOTIFICATION_ID, id)
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            id,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
+        val next = JSONArray(kept + incoming)
+        check(prefs(c).edit().putString(JOURNAL, next.toString()).commit())
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pendingIntent)
-            } else {
-                alarmManager.setExact(AlarmManager.RTC_WAKEUP, atMillis, pendingIntent)
-            }
-        } catch (_: SecurityException) {
-            // Graceful fallback when the user has not granted exact-alarm access.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pendingIntent)
-            } else {
-                alarmManager.set(AlarmManager.RTC_WAKEUP, atMillis, pendingIntent)
-            }
+            rows(next).forEach { scheduleOne(c, it) }
+            val nextIds = rows(next).map { it.getInt("id") }.toSet()
+            rows(old)
+                .filter { it.getInt("id") !in nextIds }
+                .forEach { cancelOne(c, it.getInt("id")) }
+            save(c, next)
+        } catch (error: Exception) {
+            // Keep the last known good snapshot and remove partially installed alarms.
+            recover(c)
+            throw error
         }
+        return incoming.size
     }
 
-    private fun cancelOne(context: Context, id: Int) {
-        val intent = Intent(context, AdhanAlarmReceiver::class.java).apply {
-            action = "${context.packageName}.ACTION_PLAY_ADHAN_$id"
+    private fun recover(c: Context) {
+        val staged = prefs(c).getString(JOURNAL, null) ?: return
+        rows(JSONArray(staged)).forEach { cancelOne(c, it.getInt("id")) }
+        val old = load(c)
+        rows(old)
+            .filter { it.getLong("atMillis") > System.currentTimeMillis() }
+            .forEach {
+                try {
+                    scheduleOne(c, it)
+                } catch (e: Exception) {
+                    Log.e("QooutAdhan", "Restore failed", e)
+                }
+            }
+        prefs(c).edit().remove(JOURNAL).commit()
+    }
+
+    @Synchronized
+    fun restoreSchedules(c: Context) {
+        recover(c)
+        rows(load(c))
+            .filter { it.getLong("atMillis") > System.currentTimeMillis() }
+            .forEach {
+                try {
+                    scheduleOne(c, it)
+                } catch (e: Exception) {
+                    Log.e("QooutAdhan", "Could not restore alarm", e)
+                }
+            }
+    }
+
+    @Synchronized
+    fun cancelStored(c: Context) {
+        val old = load(c)
+        save(c, JSONArray()) // In-flight receivers see the disabled queue first.
+        rows(old).forEach { cancelOne(c, it.getInt("id")) }
+    }
+
+    @Synchronized
+    fun receive(c: Context, id: Int, expected: Long) {
+        val all = load(c)
+        val row = rows(all).firstOrNull { it.getInt("id") == id } ?: return
+        val at = row.getLong("atMillis")
+        if (expected != at) return // An intent from a superseded queue.
+        val now = System.currentTimeMillis()
+        if (now < at) {
+            scheduleOne(c, row)
+            return
         }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            id,
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        ) ?: return
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        alarmManager.cancel(pendingIntent)
-        pendingIntent.cancel()
+        save(c, JSONArray(rows(all).filter { it.getInt("id") != id }))
+        val prayerKey = listOf("fajr", "dhuhr", "asr", "maghrib", "isha")[(id - 310000) % 5]
+        if (
+            c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .getString("flutter.azan_mode_$prayerKey", "off") == "off"
+        )
+            return
+        val prayer = row.getString("prayer")
+        if (
+            ReminderTimingPolicy.delivery(now, at, MAX_DELAY) ==
+                ReminderTimingPolicy.Delivery.EXPIRED
+        ) {
+            AdhanNotificationController.showSilentNotification(
+                c,
+                id,
+                prayer,
+                "تأخر وصول التنبيه؛ لن يتم تشغيل الأذان بعد موعده",
+                missed = true,
+            )
+        } else AdhanNotificationController.showScheduled(c, id, row.getString("voice"), prayer)
+    }
+
+    private fun intent(c: Context, id: Int) =
+        Intent(c, AdhanAlarmReceiver::class.java).apply {
+            action = "${c.packageName}.ACTION_PLAY_ADHAN_$id"
+        }
+
+    private fun scheduleOne(c: Context, row: JSONObject) {
+        val id = row.getInt("id")
+        val at = row.getLong("atMillis")
+        val i =
+            intent(c, id)
+                .putExtra("expectedAt", at)
+                .putExtra(AdhanNotificationController.EXTRA_NOTIFICATION_ID, id)
+        val pending =
+            PendingIntent.getBroadcast(
+                c,
+                id,
+                i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        val manager = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        try {
+            if (Build.VERSION.SDK_INT >= 23)
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            else manager.setExact(AlarmManager.RTC_WAKEUP, at, pending)
+        } catch (_: SecurityException) {
+            if (Build.VERSION.SDK_INT >= 23)
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            else manager.set(AlarmManager.RTC_WAKEUP, at, pending)
+        }
+        // Other platform failures propagate to the transaction's rollback.
+    }
+
+    private fun cancelOne(c: Context, id: Int) {
+        val pending =
+            PendingIntent.getBroadcast(
+                c,
+                id,
+                intent(c, id),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            ) ?: return
+        (c.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+        pending.cancel()
     }
 }

@@ -1,3 +1,4 @@
+import 'app_palette.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -140,7 +141,7 @@ class _BackgroundReliabilityCardState extends State<BackgroundReliabilityCard>
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Icon(needsAttention ? Icons.warning_amber_rounded : Icons.verified_user_outlined,
-                color: needsAttention ? const Color(0xFFB87922) : colors.primary),
+                color: appPalette.icon),
             const SizedBox(width: 9),
             Expanded(child: Text(
               isEnglish ? 'Background operation' : 'العمل في الخلفية',

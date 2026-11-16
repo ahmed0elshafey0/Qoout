@@ -20,9 +20,9 @@ String _hijriDate(DateTime date) {
 }
 
 Color _dhikrProgressColor(double progress) {
-  if (progress <= 0.30) return const Color(0xFFD64545);
-  if (progress <= 0.70) return gold;
-  return green;
+  if (progress <= 1 / 3) return const Color(0xFFD64545);
+  if (progress <= 2 / 3) return appPalette.cyan ? const Color(0xFFE58A2D) : gold;
+  return appPalette.cyan ? appPalette.icon : green;
 }
 
 
@@ -78,7 +78,7 @@ class _HomeDateLabelState extends State<HomeDateLabel> {
           Row(children: [
             Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .82), size: 14),
             const SizedBox(width: 5),
-            Text(_hijriDate(_now), style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12)),
+            Flexible(child: Text(_hijriDate(_now), overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12))),
           ]),
         ],
       )),
@@ -211,7 +211,7 @@ class _PrayerSummaryMetricState extends State<PrayerSummaryMetric> {
     final today = PrayerTimes(coords, DateComponents.from(_now), params);
     final prayers = <(String, DateTime)>[
       (tr('الفجر'), PrayerTimeAdjustments.apply(today.fajr, 'fajr')),
-      (_now.weekday == DateTime.friday ? tr('صلاة الجمعة') : tr('الظهر'), PrayerTimeAdjustments.apply(today.dhuhr, 'dhuhr')),
+      (_now.weekday == DateTime.friday ? tr('الجمعة', 'Friday') : tr('الظهر'), PrayerTimeAdjustments.apply(today.dhuhr, 'dhuhr')),
       (tr('العصر'), PrayerTimeAdjustments.apply(today.asr, 'asr')),
       (tr('المغرب'), PrayerTimeAdjustments.apply(today.maghrib, 'maghrib')),
       (tr('العشاء'), PrayerTimeAdjustments.apply(today.isha, 'isha')),
@@ -289,10 +289,10 @@ class FeatureCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final effectiveIconColor = iconColor ?? (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF79C596) : green);
+    final effectiveIconColor = iconColor ?? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF79C596)) : green);
     final iconBox = showIconBackground
-        ? Container(width: 48, height: 48, decoration: BoxDecoration(color: iconBackgroundColor ?? (Theme.of(context).brightness == Brightness.dark ? const Color(0xFF263D30) : color), borderRadius: BorderRadius.circular(15)), child: Icon(icon, color: effectiveIconColor, size: iconSize))
-        : Icon(icon, color: effectiveIconColor, size: iconSize);
+        ? Container(width: 48, height: 48, decoration: BoxDecoration(color: iconBackgroundColor ?? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263D30)) : color), borderRadius: BorderRadius.circular(15)), child: Icon(icon, color: appPalette.icon, size: iconSize))
+        : Icon(icon, color: appPalette.icon, size: iconSize);
     final labels = Column(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.start,

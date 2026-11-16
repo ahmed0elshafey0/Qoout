@@ -1,62 +1,69 @@
-# 🌙 Qoout App
+# قُوت — Qoout 1.5.34+168
 
-<div align="center">
-  <!-- Add your logo link here -->
-  <img src="assets/images/logo.png" alt="Qoout Logo" width="150">
-  
-  <p><b>Your daily companion for the Holy Quran, Prayer Times, and Islamic Books.</b></p>
-</div>
+تطبيق القرآن الكريم والأذكار ومواقيت الصلاة والقبلة والمكتبة الإسلامية.
 
-**Qoout** is a comprehensive Islamic application built with **Flutter**. The app is designed to deliver an exceptional user experience, with a heavy focus on buttery-smooth performance, accurate Othmani script rendering, and professional memory management.
+## البناء والتحديث
 
----
+1. احتفظ بأصواتك المحلية: ملفات الأذان داخل `azan/` والتنبيهات داخل `sound/` أو `sounds/`.
+2. ملفا هيثم الدخين:
+   - `peace_on_mohamed_Haitham_Al_Dakhin.mp3`
+   - `peace_on_mohamed_Haitham_Al_Dakhin_ibrahimic_form.mp3`
+3. شغّل `build_release.bat` على جهاز البناء السابق. السكربت يجهز QCF والخطوط ثم يبني APK.
+4. الناتج `release/Qoout.apk`. السكربت يحسب بصمته SHA-256 ويكتبها مع رقم الإصدار في `release/qoout_update.json` ويحدّث نسخة JSON في جذر المشروع أيضًا.
+5. ارفع APK ثم ملف JSON الناتجين من نفس عملية البناء. حدّث `apkUrl` إذا تغيّر رابط ملف APK. ملف JSON المرفق مع الكود قالب؛ بصمته لا يمكن حسابها قبل بناء APK ولا يجب نشره قبل البناء.
+6. التحديثات الجديدة ترفض ملف تحديث بلا بصمة صحيحة، وكذلك أي APK ناقص أو لا يطابق البصمة المنشورة.
 
-## ✨ Key Features
+## التوقيع والبيانات
 
-### 📖 The Holy Quran (Optimized Reading Experience)
-* **Accurate Othmani Script:** Utilizes King Fahd Complex (QCF) fonts for high-quality verse rendering.
-* **Ultra-Smooth Performance:** Seamless page swiping with zero UI jank or memory leaks, achieved through advanced rendering engine optimizations.
-* **Adaptive Themes:** Full support for Dark/Light modes with dynamic, eye-friendly colors for text and verse markers (Gold/Orange).
-* **Verse Overlap Prevention:** Implements a highly precise "Single TextSpan" algorithm (Skoon method) and zero-width non-joiners to prevent complex Othmani fonts from overlapping.
+لم يتغير معرّف التطبيق `com.qoout.app` ولا إعداد التوقيع السابق ولا هوية مكونات أندرويد. لا تُنشئ مفتاحًا جديدًا ولا تحذف التطبيق قبل التحديث.
 
-### 🕌 Prayer Times & Azan (Azan Module)
-* **Accurate Calculations:** A fully integrated system to calculate prayer times based on geolocation.
-* **Background Notifications:** Reliable, background-processed alerts for Azan and Iqamah (handled by a structurally isolated `azan` module).
+بعد نجاح البناء ينسخ السكربت مفتاح debug الحالي إلى `signing-backup/debug.keystore` إن لم توجد نسخة هناك. عند وجود النسخة، يفحص تطابقها مع المفتاح الحالي قبل البناء ويوقف العملية إذا اختلفا. احتفظ بالمجلد في مكان آمن وانقله مع بيئة البناء عند الانتقال لجهاز آخر؛ لا تنشره مع APK أو الكود. هذا يحفظ المفتاح المستخدم بالفعل ولا يغيّر شهادة التطبيق أو اسم الناشر. إذا كنت تستخدم إعداد Gradle مخصصًا لمكان المفتاح، تحقق من مساره قبل الاعتماد على النسخة الاحتياطية.
 
-### 📚 Islamic Library
-* **Download Management:** A dedicated and efficient system for downloading Islamic literature.
-* **Offline Reading:** Browse and read downloaded books seamlessly without an internet connection.
+## إصلاحات 1.5.32
 
----
+- إلزام بصمة ملف التحديث والتحقق منها قبل إعلان جاهزية التثبيت، مع حفظها لاستعادة تنزيل معروف دون إنترنت.
+- عزل إلغاء كل محاولة تنزيل كتاب عن المحاولات التالية، ومعالجة أخطاء كتابة علامة الإلغاء.
+- احترام موعد انتهاء التنبيه الصوتي قبل تشغيله حتى أثناء الانتظار في الطابور.
+- استخدام إشعار التذكير نفسه أثناء الصوت وإبقاؤه قابلًا للقراءة بعد الانتهاء دون زر إيقاف قديم أو اختفاء تلقائي بعد دقيقتين.
+- تجهيز ملفات التنبيه خارج المسار الرئيسي مع تجاهل نتائج الطلبات المنتهية.
+- منع تداخل طلبات المعاينة ومؤقتاتها.
+- تحديث مجموعة الصلاة على النبي فقط عند تغيير صوتها، والتجديد الدوري عند الحاجة بدل إعادة بناء جميع الجداول كل ساعة. استعادة المنبهات المحفوظة مرة عند بدء العملية للحفاظ على التعافي.
+- كاش توقيتات محدود إلى 24 عنصرًا باستخدام الأقل استخدامًا مؤخرًا، مع الاحتفاظ بالكاش على القرص.
+- حالة فشل واضحة لميتاداتا الكتاب وزر إعادة محاولة، وإلغاء مؤقتات المحاولة عند مغادرة الصفحة.
 
-## 🛠️ Tech Stack
+## التحقق
 
-* **Framework & Language:** Flutter & Dart.
-* **Rendering Engine:** **Skia** (Impeller is intentionally disabled on Android to ensure pixel-perfect rendering of complex QCF fonts).
-* **State Management:** [Add your state management here, e.g., Provider, Riverpod, or Bloc].
-* **Fonts:** QCF (Quran Complex Fonts).
+تم تشغيل اختبارات Dart المستقلة لطابور الميتاداتا والكاش: المحاولات المحدودة، إعادة المحاولة، التخلص من الطابور، أولوية البحث، إخراج أقدم عنصر، وعدم حذف نتيجة جديدة بسبب فشل طلب قديم. نجحت اختبارات السيناريوهات وفحص صياغة Dart وKotlin.
 
----
+لتشغيل السيناريوهات المستقلة:
 
-## 📱 Screenshots
-<p align="center">
-  <img src="link_to_quran_image" width="200"/>
-  <img src="link_to_azan_image" width="200"/>
-  <img src="link_to_library_image" width="200"/>
-</p>
+```sh
+dart test/support/reliability_scenarios.dart
+```
 
----
+على جهازك شغّل أيضًا:
 
-## ⚙️ Getting Started (Local Development)
+```sh
+flutter test test/reliability_regression_test.dart test/update_service_test.dart test/update_integrity_regression_test.dart
+flutter analyze
+```
 
-This project has been heavily engineered for maximum performance, requiring a specific setup for the Quran package before running. Please follow these steps carefully:
+لم يُبن APK في بيئة إعداد هذه النسخة لعدم توفر Flutter وAndroid SDK؛ فحص الصياغة ليس بديلًا عن بناء أندرويد أو تجربة الهاتف. جرّب بعد البناء:
 
-### Prerequisites:
-* Flutter SDK (Version [Add your version, e.g., 3.19.0] or newer).
-* Windows Environment (required to run the initial setup PowerShell script).
+- إلغاء تنزيل كتاب وإعادة تنزيله فورًا، ثم فصل الإنترنت وإعادته أثناء تحميل بيانات الكتب.
+- معاينة عدة أصوات بسرعة ثم الخروج من الصفحة.
+- تزامن الإقامة مع الصلاة على النبي، والتحويل للصامت أثناء الصوت، والتحقق من ظهور إشعار واحد لكل تذكير وبقاء نص الحديث بعد التشغيل.
+- تحديث فوق النسخة الحالية دون فقد الإعدادات، والتحقق من رفض APK غير مطابق للبصمة.
+- إعادة تشغيل الهاتف ثم التحقق من وصول التنبيهات.
 
-### Installation Steps:
-1. **Clone the repository:**
-   ```bash
-   git clone [https://github.com/YourUsername/qoout.git](https://github.com/YourUsername/qoout.git)
-   cd qoout
+## شعار التطبيق — 1.5.34+168
+
+أيقونة التطبيق الخارجية وشعار الصفحة الرئيسية ثابتان: خلفية #166A46 وشعار أبيض مع جميع المظاهر. أُلغي تبديل أيقونة الشاشة الرئيسية عند تغيير الثيم، مع الاحتفاظ بأسماء activity-alias السابقة وتوجيهها كلها إلى الأيقونة الثابتة حتى تظل اختصارات النسخة السابقة قابلة للفتح. MainActivity يظل مفعّلًا كما كان.
+
+شعار «عن التطبيق» وإعدادات أيقونات الإشعارات وبطاقة الوسائط تظل متوافقة مع الإصدار السابق. لون Small Icon النهائي داخل الإشعار يتحكم فيه نظام أندرويد.
+
+أُزيل مدخل monochrome من موارد أيقونة الشاشة الرئيسية حتى لا يطلب التطبيق من النظام إعادة تلوينها. بعض اللانشرات أو حزم الأيقونات الخارجية قد تفرض ألوانها الخاصة.
+
+تم فحص موارد XML وتطابق جميع مداخل الشاشة الرئيسية على الأيقونة الخضراء، وصياغة Dart وKotlin. أُضيف اختبار ثبات شعار الصفحة الرئيسية عند التبديل بين المظاهر الأربعة في `test/brand_theme_test.dart`. لم يُنفذ اختبار Flutter أو بناء APK هنا لعدم توفر Flutter وAndroid SDK.
+
+ابنِ من `build_release.bat` وجرب التحديث فوق النسخة الحالية ثم تغيير المظهر. إذا كنت على 1.5.33 بالفعل قد يحتاج اللانشر وقتًا لتحديث صورة الاختصار المخزنة لديه؛ لا تحذف التطبيق أو بياناته.

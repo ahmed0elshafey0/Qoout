@@ -30,7 +30,7 @@ String _dailyHadithScholarLine(
 
 Color _dailyHadithMatnColor(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-        ? const Color(0xFF9BD7B0)
+        ? appPalette.tone(Color(0xFF9BD7B0))
         : green;
 
 class DailyHadithCard extends StatefulWidget {
@@ -231,7 +231,7 @@ class _DailyHadithCardState extends State<DailyHadithCard>
               ),
               const SizedBox(height: 20),
               Row(children: [
-                Icon(Icons.menu_book_rounded, color: scheme.primary, size: 25),
+                Icon(Icons.menu_book_rounded, color: appPalette.icon, size: 25),
                 const SizedBox(width: 10),
                 Expanded(child: Text(tr('حديث اليوم'),
                   style: TextStyle(color: scheme.onSurface, fontSize: 18, fontWeight: FontWeight.w800))),
@@ -283,7 +283,7 @@ class _DailyHadithCardState extends State<DailyHadithCard>
               ],
               const SizedBox(height: 18),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(Icons.library_books_outlined, color: scheme.primary, size: 19),
+                Icon(Icons.library_books_outlined, color: appPalette.icon, size: 19),
                 const SizedBox(width: 8),
                 Expanded(child: Text(_dailyHadithReference(hadith),
                   style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13, height: 1.7))),
@@ -307,11 +307,11 @@ class _DailyHadithCardState extends State<DailyHadithCard>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: dark ? const Color(0xFF244B38) : const Color(0xFFE9F2EC),
+        color: dark ? appPalette.tone(Color(0xFF244B38)) : const Color(0xFFE9F2EC),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Text(tr(grade), style: TextStyle(
-        color: dark ? const Color(0xFFBCE8CB) : green,
+        color: dark ? appPalette.tone(Color(0xFFBCE8CB)) : green,
         fontSize: 11, fontWeight: FontWeight.bold,
       )),
     );
@@ -354,11 +354,11 @@ class _DailyHadithCardState extends State<DailyHadithCard>
                 Container(
                   width: 40, height: 40,
                   decoration: BoxDecoration(
-                    color: dark ? const Color(0xFF263C30) : const Color(0xFFE9F2EC),
+                    color: dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(Icons.menu_book_rounded,
-                    color: dark ? const Color(0xFFD9C49A) : green, size: 22),
+                    color: appPalette.icon, size: 22),
                 ),
                 const SizedBox(width: 10),
                 Expanded(child: Column(
@@ -377,7 +377,7 @@ class _DailyHadithCardState extends State<DailyHadithCard>
                   constraints: const BoxConstraints.tightFor(width: 38, height: 38),
                   padding: EdgeInsets.zero,
                   onPressed: _showNextHadith,
-                  icon: Icon(Icons.refresh_rounded, color: scheme.primary, size: 23),
+                  icon: Icon(Icons.refresh_rounded, color: appPalette.icon, size: 23),
                 ),
               ]),
               const SizedBox(height: 10),
@@ -433,7 +433,7 @@ class _DailyHadithCardState extends State<DailyHadithCard>
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(child: Row(children: [
-                  Icon(Icons.library_books_outlined, size: 15, color: dark ? const Color(0xFFD9C49A) : gold),
+                  Icon(Icons.library_books_outlined, size: 15, color: appPalette.icon),
                   const SizedBox(width: 6),
                   Expanded(child: Text(_dailyHadithReference(hadith),
                     maxLines: 1, overflow: TextOverflow.ellipsis,

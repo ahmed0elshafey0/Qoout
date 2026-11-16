@@ -29,9 +29,12 @@ object QooutDailyUpdateScheduler {
     private const val PREFS = "qoout_daily_update_check"
     private const val LAST_NOTIFIED_VERSION = "last_notified_version_code"
 
-    // Same public Drive file ID used by lib/update_config.dart.
-    private const val MANIFEST_URL =
-        "https://drive.usercontent.google.com/download?id=1XRDLQURRBkFqavngDKyd_ixwyMLdGkBB&export=download&confirm=t"
+    private val MANIFEST_URL: String
+        get() {
+            val source = BuildConfig.QOOUT_UPDATE_MANIFEST_URL
+            val id = Regex("/file/d/([^/]+)").find(source)?.groupValues?.get(1)
+            return if (id != null) "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" else source
+        }
 
     private val executor = Executors.newSingleThreadExecutor()
 
@@ -206,7 +209,7 @@ object QooutDailyUpdateScheduler {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setSmallIcon(R.drawable.ic_stat_qoout)
             .setContentTitle("تحديث جديد متاح لقُوت · $version")
             .setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$detail\nاضغط لفتح مركز تحديثات قُوت وتنزيل النسخة الجديدة."))

@@ -1,0 +1,80 @@
+{
+  "source_release": "v1.2.1",
+  "source_files_verified": 456,
+  "data": {
+    "mukhtasar": {
+      "chapters": 114,
+      "rows": 6236,
+      "empty": 0
+    },
+    "muyassar": {
+      "chapters": 114,
+      "rows": 6236,
+      "empty": 0
+    },
+    "saadi": {
+      "chapters": 114,
+      "rows": 6236,
+      "empty": 0
+    },
+    "ibn_kathir": {
+      "chapters": 114,
+      "rows": 6236,
+      "empty": 0
+    }
+  },
+  "sqlite": {
+    "mukhtasar": {
+      "sample_group_first": 5479,
+      "sample_group_last": 5479,
+      "database_bytes": 3141632
+    },
+    "muyassar": {
+      "sample_group_first": 5476,
+      "sample_group_last": 5479,
+      "database_bytes": 3215360
+    },
+    "saadi": {
+      "sample_group_first": 5476,
+      "sample_group_last": 5486,
+      "database_bytes": 7155712
+    },
+    "ibn_kathir": {
+      "sample_group_first": 5476,
+      "sample_group_last": 5484,
+      "database_bytes": 26546176
+    }
+  },
+  "python_sqlite_checks_passed": true,
+  "interrupted_transaction_rollback_checked": true,
+  "flutter_tests_executed": false,
+  "apk_built": false,
+  "dart_syntax_files": 82,
+  "dart_syntax_errors": [],
+  "local_imports_resolved": true,
+  "json_xml_parsed": true,
+  "transfer_revision": "1.4.94",
+  "parallel_download_workers": 4,
+  "python_sqlite_batch_validation": {
+    "mukhtasar": {
+      "chapters": 114,
+      "rows": 6236,
+      "batch_mapping": true
+    },
+    "muyassar": {
+      "chapters": 114,
+      "rows": 6236,
+      "batch_mapping": true
+    },
+    "saadi": {
+      "chapters": 114,
+      "rows": 6236,
+      "batch_mapping": true
+    },
+    "ibn_kathir": {
+      "chapters": 114,
+      "rows": 6236,
+      "batch_mapping": true
+    }
+  }
+}

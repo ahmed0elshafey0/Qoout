@@ -10,6 +10,11 @@ class _GuidedDhikrItem {
 }
 
 void openDhikrCollection(BuildContext context, String title) {
+  if (title == 'تسابيح') {
+    Navigator.push(context, FastPageRoute(builder: (_) => const TasabihPage()));
+    return;
+  }
+
   if (title == 'أذكار من السنة') {
     Navigator.push(context, FastPageRoute(builder: (_) => const DhikrSunnahGroupsPage()));
     return;
@@ -172,10 +177,10 @@ class _SunnahGroupCard extends StatelessWidget {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF263C30) : const Color(0xFFE9F2EC),
+                color: isDark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: isDark ? const Color(0xFFD9C49A) : green),
+              child: Icon(icon, color: appPalette.icon),
             ),
             const SizedBox(width: 12),
             Expanded(child: Column(

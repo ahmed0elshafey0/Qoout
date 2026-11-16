@@ -1,0 +1,2 @@
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_quran,@drawable/ic_stat_qoout,@drawable/ic_stat_repeat,@drawable/ic_stat_stop" />

@@ -16,8 +16,8 @@ class FastPageRoute<T> extends MaterialPageRoute<T> {
         );
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 100);
+  Duration get transitionDuration => const Duration(milliseconds: 280);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 85);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 240);
 }

@@ -139,17 +139,7 @@ class _AsmaUlHusnaPageState extends State<AsmaUlHusnaPage> {
                       },
                     ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-              child: Text(
-                tr(
-                  'هذه قائمة مشهورة متداولة، وقد تختلف بعض القوائم في ترتيب الأسماء أو في إدراج بعض الأسماء ضمن التعداد. ومعانيها هنا موجزة للتعريف.',
-                  'This is a commonly used enumeration. Lists may differ in ordering or inclusion; meanings here are brief explanations.',
-                ),
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 10.5, height: 1.5),
-              ),
-            ),
+
           ],
         ),
       ),

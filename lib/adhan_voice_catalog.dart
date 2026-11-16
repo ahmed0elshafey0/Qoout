@@ -10,7 +10,10 @@ class AdhanVoiceOption {
 class AdhanVoiceCatalog {
   AdhanVoiceCatalog._();
 
-  static const voices = <AdhanVoiceOption>[
+  static List<AdhanVoiceOption> custom = [];
+  static List<AdhanVoiceOption> get voices => [...builtInVoices, ...custom];
+  static const builtInVoices = <AdhanVoiceOption>[
+    AdhanVoiceOption(key:'nasr_el_din_tobar', ar:'نصر الدين طوبار', en:'Nasr El-Din Tobar'),
     AdhanVoiceOption(key: 'quds_nour_al_din_hamza', ar: 'القدس - نور الدين حمزة', en: 'Quds - Nour al-Din Hamza'),
     AdhanVoiceOption(key: 'makkah_ali_ahmed_molla', ar: 'مكة - علي أحمد ملا', en: 'Makkah - Ali Ahmed Molla'),
     AdhanVoiceOption(key: 'quds_nagy_qazaz', ar: 'القدس - ناجي قزاز', en: 'Quds - Nagy Qazaz'),
@@ -25,7 +28,7 @@ class AdhanVoiceCatalog {
   static const defaultVoice = 'quds_nagy_qazaz';
   static const systemNotification = 'system_notification';
   static const Set<String> _supported = {
-    'quds_nour_al_din_hamza', 'makkah_ali_ahmed_molla', 'quds_nagy_qazaz',
+    'nasr_el_din_tobar', 'quds_nour_al_din_hamza', 'makkah_ali_ahmed_molla', 'quds_nagy_qazaz',
     'cairo_ahmed_hadad', 'cairo_abdelbaset_abd_elsamad', 'cairo_mohamed_refaat',
     'madinah_essam_bukhari', 'cairo_mahmoud_kalil_elhosary', 'cairo_mohamed_ali_elbana',
   };
@@ -33,6 +36,7 @@ class AdhanVoiceCatalog {
   static String defaultForPrayer(String prayerKey) => defaultVoice;
 
   static String resolveForPrayer(String prayerKey, String? storedValue) {
+    if (RegExp(r'^custom_[a-f0-9]{32}$').hasMatch(storedValue ?? '')) return storedValue!;
     final normalized = (storedValue ?? '')
         .trim()
         .toLowerCase()

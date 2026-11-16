@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+
+/android/key.properties
+*.jks
+*.keystore
+
+# Private original signing-key backup. Never distribute.
+signing-backup/

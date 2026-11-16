@@ -9,13 +9,11 @@ class NotificationSettingsPage extends StatefulWidget {
 class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   static const MethodChannel _backgroundChannel = MethodChannel('com.qoout/background');
   bool morning = false, evening = false, salawat = false, fridayKahf = false;
-  bool prePrayerHadith = false;
   TimeOfDay morningTime = const TimeOfDay(hour: 7, minute: 0);
   TimeOfDay eveningTime = const TimeOfDay(hour: 17, minute: 0);
   TimeOfDay fridayKahfTime = const TimeOfDay(hour: 9, minute: 0);
   TimeOfDay activeStart = const TimeOfDay(hour: 6, minute: 0);
   TimeOfDay activeEnd = const TimeOfDay(hour: 23, minute: 0);
-  int prayerLead = 1;
   int morningIntervalMinutes = 1440;
   int eveningIntervalMinutes = 1440;
   int salawatIntervalMinutes = 60;
@@ -47,7 +45,6 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
       fridayKahf = p.getBool('notify_friday_kahf_enabled') ?? false;
       fridayKahfTime = TimeOfDay(hour: p.getInt('notify_friday_kahf_hour') ?? 9, minute: p.getInt('notify_friday_kahf_minute') ?? 0);
       salawat = p.getBool('notify_salawat_enabled') ?? false;
-      prePrayerHadith = p.getBool('notify_pre_prayer_hadith_enabled') ?? false;
       morningTime = TimeOfDay(hour: p.getInt('notify_morning_hour') ?? 7, minute: p.getInt('notify_morning_minute') ?? 0);
       eveningTime = TimeOfDay(hour: p.getInt('notify_evening_hour') ?? 17, minute: p.getInt('notify_evening_minute') ?? 0);
       activeStart = TimeOfDay(
@@ -58,7 +55,6 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
         hour: p.getInt('notify_window_end_hour') ?? p.getInt('notify_salawat_end_hour') ?? 23,
         minute: p.getInt('notify_window_end_minute') ?? p.getInt('notify_salawat_end_minute') ?? 0,
       );
-      prayerLead = p.getInt('notify_prayer_lead_minutes') ?? 1;
       morningIntervalMinutes = p.getInt('notify_morning_interval_minutes') ?? 1440;
       eveningIntervalMinutes = p.getInt('notify_evening_interval_minutes') ?? 1440;
       salawatIntervalMinutes = p.getInt('notify_salawat_interval_minutes') ?? 60;
@@ -305,7 +301,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .3)),
       ),
-      child: Column(children: [
+      child: Material(color: Colors.transparent, child: Column(children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -314,7 +310,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
           onChanged: onChanged,
         ),
         if (value && extra != null) extra,
-      ]),
+      ])),
     );
   }
 
@@ -322,6 +318,30 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     alignment: AlignmentDirectional.centerStart,
     child: TextButton.icon(onPressed: onTap, icon: const Icon(Icons.schedule), label: Text('$label: ${_timeLabel(time)}')),
   );
+
+  Widget _timeCell(String label, TimeOfDay time, VoidCallback onTap, {Key? key}) =>
+    TextButton(key: key, onPressed: onTap, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(label, style: const TextStyle(fontSize: 11), textAlign: TextAlign.center),
+      const SizedBox(height: 4),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        const Icon(Icons.schedule, size: 16), const SizedBox(width: 5),
+        Flexible(child: Text(_timeLabel(time), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
+      ]),
+    ]));
+
+  Widget _dailyReminderRow(String group, TimeOfDay time, int interval) => Row(children: [
+    Expanded(child: _timeCell(isEnglish ? 'First reminder' : 'أول تنبيه', time,
+      () => _pickDaily(group), key: ValueKey('reminder_${group}_time'))),
+    const SizedBox(width: 8),
+    Expanded(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(isEnglish ? 'Repeat' : 'التكرار', style: const TextStyle(fontSize: 11)),
+      DropdownButton<int>(key: ValueKey('reminder_${group}_repeat'), isExpanded: true,
+        value: _intervalOptions.contains(interval) ? interval : 1440,
+        items: _intervalOptions.map((v) => DropdownMenuItem(value: v,
+          child: Text(_intervalLabel(v), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)))).toList(),
+        onChanged: (v) { if (v != null) _setInterval('notify_${group}_interval_minutes', v, group); }),
+    ])),
+  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -341,8 +361,11 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
             const SizedBox(height: 4),
             Text(isEnglish ? 'Applies to morning adhkar, evening adhkar and salawat.' : 'تُطبَّق على أذكار الصباح والمساء والصلاة على النبي ﷺ.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
             const SizedBox(height: 8),
-            _timeButton(isEnglish ? 'Starts at' : 'يبدأ من', activeStart, () => _pickWindow(true)),
-            _timeButton(isEnglish ? 'Ends at' : 'ينتهي عند', activeEnd, () => _pickWindow(false)),
+            Row(children: [
+              Expanded(child: _timeCell(isEnglish ? 'Starts at' : 'يبدأ من', activeStart, () => _pickWindow(true), key: const ValueKey('notification_window_start'))),
+              const SizedBox(width: 8),
+              Expanded(child: _timeCell(isEnglish ? 'Ends at' : 'ينتهي عند', activeEnd, () => _pickWindow(false), key: const ValueKey('notification_window_end'))),
+            ]),
             Text(isEnglish ? 'If the end time is earlier than the start time, the window continues overnight.' : 'إذا كان وقت النهاية قبل البداية، تمتد الفترة إلى اليوم التالي.', style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11, height: 1.5)),
           ]),
         ),
@@ -355,10 +378,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
             updateUi: () => setState(() => morning = value),
             group: 'windowed', windowedKey: 'morning',
           ),
-          extra: Column(children: [
-            _timeButton(isEnglish ? 'First reminder' : 'أول تنبيه', morningTime, () => _pickDaily('morning')),
-            _intervalPicker(value: morningIntervalMinutes, onChanged: (value) => _setInterval('notify_morning_interval_minutes', value, 'morning')),
-          ]),
+          extra: _dailyReminderRow('morning', morningTime, morningIntervalMinutes),
         ),
         _tile(
           title: tr('أذكار المساء'),
@@ -369,10 +389,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
             updateUi: () => setState(() => evening = value),
             group: 'windowed', windowedKey: 'evening',
           ),
-          extra: Column(children: [
-            _timeButton(isEnglish ? 'First reminder' : 'أول تنبيه', eveningTime, () => _pickDaily('evening')),
-            _intervalPicker(value: eveningIntervalMinutes, onChanged: (value) => _setInterval('notify_evening_interval_minutes', value, 'evening')),
-          ]),
+          extra: _dailyReminderRow('evening', eveningTime, eveningIntervalMinutes),
         ),
         _tile(
           title: tr('الصلاة على النبي ﷺ'),
@@ -383,7 +400,10 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
             updateUi: () => setState(() => salawat = value),
             group: 'windowed', windowedKey: 'salawat',
           ),
-          extra: _intervalPicker(value: salawatIntervalMinutes, onChanged: (value) => _setInterval('notify_salawat_interval_minutes', value, 'salawat')),
+          extra: Column(children: [
+            _intervalPicker(value: salawatIntervalMinutes, onChanged: (value) => _setInterval('notify_salawat_interval_minutes', value, 'salawat')),
+            const SalawatSoundChoiceRow(),
+          ]),
         ),
         _tile(
           title: tr('الأذكار العائمة', 'Floating adhkar'),
@@ -407,46 +427,6 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
             group: 'friday',
           ),
           extra: _timeButton(isEnglish ? 'Reminder time' : 'موعد التذكير', fridayKahfTime, () => _pickDaily('friday')),
-        ),
-        const SizedBox(height: 6),
-        Text(isEnglish ? 'Prayer-related hadith' : 'أحاديث مرتبطة بمواقيت الصلاة', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-        const SizedBox(height: 8),
-        _tile(
-          title: tr('حديث قبل كل صلاة'),
-          subtitle: isEnglish ? 'A hadith reminder before each prayer' : 'تنبيه بحديث نبوي قبل كل صلاة حسب موعدها',
-          value: prePrayerHadith,
-          onChanged: (value) => _setToggle(
-            key: 'notify_pre_prayer_hadith_enabled', value: value,
-            updateUi: () => setState(() => prePrayerHadith = value),
-            group: 'prayer_content',
-          ),
-        ),
-        if (prePrayerHadith)
-          Container(
-            margin: const EdgeInsets.only(bottom: 11),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .3))),
-            child: Row(children: [
-              Expanded(child: Text(tr('موعد تنبيه الحديث قبل الصلاة'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-              DropdownButton<int>(
-                value: prayerLead,
-                items: const [1, 5, 10, 15, 20, 30].map((value) => DropdownMenuItem(value: value, child: Text(isEnglish ? '$value min' : '$value دقيقة'))).toList(),
-                onChanged: (value) async {
-                  if (value == null) return;
-                  setState(() => prayerLead = value);
-                  await _store('notify_prayer_lead_minutes', value);
-                  _queueSchedule('prayer_content');
-                },
-              ),
-            ]),
-          ),
-        const SizedBox(height: 8),
-        Text(
-          isEnglish
-              ? 'Prayer-related hadith reminders require a saved location. Notifications and background restrictions can be reviewed above.'
-              : 'تحتاج تنبيهات الأحاديث المرتبطة بمواقيت الصلاة إلى تحديد موقعك. يمكنك مراجعة أذونات الإشعارات والعمل في الخلفية بالأعلى.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11, height: 1.6),
         ),
       ]),
     );
@@ -486,7 +466,7 @@ class _LocationSettingsPageState extends State<LocationSettingsPage> {
   Future<void> _update() async {
     setState(() => loading = true);
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) throw Exception(tr('فعّل خدمة الموقع في الهاتف أولًا.'));
+      if (!await ensureDeviceLocationEnabled() || !mounted) return;
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) throw Exception(tr('لم يُسمح للتطبيق بالوصول إلى الموقع.'));
@@ -519,7 +499,7 @@ class _LocationSettingsPageState extends State<LocationSettingsPage> {
     return Scaffold(appBar: AppBar(title: Text(tr('إعدادات الموقع'))), body: ListView(padding: const EdgeInsets.all(20), children: [
       Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .35))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Icon(Icons.location_on_outlined, color: colors.primary), const SizedBox(width: 10), Text(tr('الموقع الحالي'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
+          Row(children: [Icon(Icons.location_on_outlined, color: appPalette.icon), const SizedBox(width: 10), Text(tr('الموقع الحالي'), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
           const SizedBox(height: 12), Text(place, style: TextStyle(color: colors.onSurface, fontSize: 15)),
           if (lat != null && lon != null) ...[const SizedBox(height: 8), SelectableText(isEnglish ? 'Latitude: ${lat!.toStringAsFixed(5)}\nLongitude: ${lon!.toStringAsFixed(5)}' : 'خط العرض: ${lat!.toStringAsFixed(5)}\nخط الطول: ${lon!.toStringAsFixed(5)}', style: TextStyle(color: colors.onSurfaceVariant, height: 1.6))],
           const SizedBox(height: 15), SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: loading ? null : _update, icon: loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.my_location), label: Text(loading ? tr('جارٍ تحديد الموقع...') : tr('تحديث موقعي')))),
@@ -540,7 +520,7 @@ class AboutAppPage extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(appBar: AppBar(title: Text(tr('عن التطبيق'))), body: ListView(padding: const EdgeInsets.all(20), children: [
       Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(22), border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .35))),
-        child: Column(children: [Container(width: 76, height: 76, decoration: BoxDecoration(color: colors.primaryContainer, borderRadius: BorderRadius.circular(24)), child: ClipRRect(borderRadius: BorderRadius.circular(24), child: Image.asset('assets/branding/qoout_icon.png', fit: BoxFit.cover, cacheWidth: 228, cacheHeight: 228))),
+        child: Column(children: [const QooutLogo(size: 76),
           const SizedBox(height: 14), Text(isEnglish ? 'Qoout' : 'قُوت', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, color: colors.onSurface)),
           const SizedBox(height: 7), Text(isEnglish ? 'Nourishment for the soul and mind' : 'غذاء الروح والعقل', style: TextStyle(color: colors.onSurfaceVariant)),
           const SizedBox(height: 18), Text(isEnglish ? 'Qoout helps you maintain daily remembrance, read Prophetic hadiths and duas, follow prayer times and find the Qibla, with helpful reminders in a calm and simple experience.' : 'تطبيق قُوت يعينك على المحافظة على الأذكار اليومية، وقراءة الأحاديث النبوية والأدعية، ومعرفة مواقيت الصلاة واتجاه القبلة، مع أدوات للتذكير والتنظيم.', textAlign: TextAlign.center, style: TextStyle(height: 1.8, color: colors.onSurface)),
@@ -550,7 +530,7 @@ class AboutAppPage extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(tr('عن المطوّر', 'About the developer'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)), const SizedBox(height: 12),
           Text(isEnglish ? 'Ahmed Elshafey' : 'أحمد الشافعي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: colors.primary)),
-          const SizedBox(height: 4), Text(isEnglish ? 'Oracle APEX & Fusion Developer' : 'مطور Oracle APEX وFusion', style: TextStyle(color: colors.onSurfaceVariant)),
+          const SizedBox(height: 4), Text(isEnglish ? 'Oracle Developer' : 'مطور أوراكل', style: TextStyle(color: colors.onSurfaceVariant)),
           const SizedBox(height: 14),
           ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.email_outlined), title: Text(tr('البريد الإلكتروني', 'Email')), subtitle: const SelectableText('ahmed0elshafey0@gmail.com'), trailing: IconButton(onPressed: () => _copy(context, 'ahmed0elshafey0@gmail.com'), icon: const Icon(Icons.copy))),
           ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.link), title: const Text('LinkedIn'), subtitle: const SelectableText('linkedin.com/in/ahmed0elshafey0'), trailing: IconButton(onPressed: () => _copy(context, 'https://www.linkedin.com/in/ahmed0elshafey0'), icon: const Icon(Icons.copy))),

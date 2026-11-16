@@ -1,3 +1,4 @@
+import 'app_palette.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,8 +9,8 @@ import 'app_localizations.dart';
 import 'book_storage_service.dart';
 import 'fast_page_route.dart';
 
-const _green = Color(0xFF166A45);
-const _darkGreen = Color(0xFF3E5646);
+Color get _green => appPalette.tone(Color(0xFF166A46));
+Color get _darkGreen => appPalette.tone(Color(0xFF3E5646));
 const _gold = Color(0xFF846D4A);
 
 class HadithBook {
@@ -82,6 +83,16 @@ class HadithBook {
       chapters: chapters,
     );
   }
+}
+
+/// Search the displayed catalogue in Arabic or English without making a
+/// network request or changing installation/download state.
+bool matchesBookCatalogQuery(HadithBook book, String query) {
+  final words = _normalizeArabic(query).split(' ').where((word) => word.isNotEmpty);
+  final text = _normalizeArabic([
+    book.title, book.author, book.englishTitle, book.englishAuthor, book.id,
+  ].join(' '));
+  return words.every(text.contains);
 }
 
 List<HadithBook> _buildHadithBookCatalog(BookCatalogSnapshot snapshot) {
@@ -231,7 +242,7 @@ class _HadithLibraryPageState extends State<HadithLibraryPage> {
         title: Text(tr('الكتب', 'Books'), style: const TextStyle(fontWeight: FontWeight.w900)),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: _green))
+          ? Center(child: CircularProgressIndicator(color: _green))
           : _error != null
               ? _LibraryMessage(
                   icon: Icons.error_outline_rounded,
@@ -333,7 +344,7 @@ class _ManageBooksBanner extends StatelessWidget {
         child: Ink(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [_darkGreen, _green]),
+            gradient: LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [_darkGreen, _green]),
             borderRadius: BorderRadius.circular(20),
             boxShadow: [BoxShadow(color: _green.withValues(alpha: dark ? .12 : .16), blurRadius: 15, offset: const Offset(0, 6))],
           ),
@@ -389,7 +400,7 @@ class _LibraryMessage extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 18, vertical: compact ? 28 : 46),
       child: Column(
         children: [
-          Icon(icon, size: 45, color: colors.primary.withValues(alpha: .75)),
+          Icon(icon, size: 45, color: appPalette.icon),
           const SizedBox(height: 12),
           Text(title, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: colors.onSurface)),
           const SizedBox(height: 7),
@@ -421,7 +432,7 @@ class _BookTile extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(color: _green.withValues(alpha: .09), borderRadius: BorderRadius.circular(13)),
-            child: const Icon(Icons.menu_book_rounded, color: _green),
+            child: Icon(Icons.menu_book_rounded, color: appPalette.icon),
           ),
           title: Text(book.displayTitle, style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface)),
           subtitle: Text(book.displayAuthor, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
@@ -438,6 +449,8 @@ class BookManagementPage extends StatefulWidget {
 }
 
 class _BookManagementPageState extends State<BookManagementPage> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
   List<HadithBook> _catalog = [];
   BookManifest? _manifest;
   Map<String, InstalledBookRecord> _installed = {};
@@ -450,6 +463,17 @@ class _BookManagementPageState extends State<BookManagementPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
   }
 
   Future<void> _load() async {
@@ -587,7 +611,7 @@ class _BookManagementPageState extends State<BookManagementPage> {
       action = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_rounded, color: colors.primary, size: 19),
+          Icon(Icons.check_circle_rounded, color: appPalette.icon, size: 19),
           const SizedBox(width: 4),
           Text(tr('محمّل'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: colors.primary)),
         ],
@@ -610,7 +634,7 @@ class _BookManagementPageState extends State<BookManagementPage> {
               width: 42,
               height: 42,
               decoration: BoxDecoration(color: _green.withValues(alpha: .09), borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.menu_book_rounded, color: _green),
+              child: Icon(Icons.menu_book_rounded, color: appPalette.icon),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -645,13 +669,18 @@ class _BookManagementPageState extends State<BookManagementPage> {
 
   @override
   Widget build(BuildContext context) {
+    final matches = _catalog.where((book) => matchesBookCatalogQuery(book, _query)).toList();
+    final groups = {
+      for (final group in const ['forties', 'other_books', 'the_9_books'])
+        group: matches.where((book) => book.group == group).toList(),
+    };
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('تحميل / تعديل الكتب'), style: const TextStyle(fontWeight: FontWeight.w900)),
         actions: [IconButton(tooltip: tr('تحديث القائمة'), onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh_rounded))],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: _green))
+          ? Center(child: CircularProgressIndicator(color: _green))
           : _error != null
               ? _LibraryMessage(
                   icon: Icons.cloud_off_rounded,
@@ -668,20 +697,50 @@ class _BookManagementPageState extends State<BookManagementPage> {
                       decoration: BoxDecoration(color: _green.withValues(alpha: .08), borderRadius: BorderRadius.circular(15)),
                       child: Row(
                         children: [
-                          const Icon(Icons.cloud_download_outlined, color: _green),
+                          Icon(Icons.cloud_download_outlined, color: appPalette.icon),
                           const SizedBox(width: 10),
                           Expanded(child: Text(tr('اختر الكتب التي تريد تحميلها. ستظل متاحة للقراءة دون إنترنت بعد اكتمال التحميل.'), style: const TextStyle(height: 1.5, fontSize: 12))),
                         ],
                       ),
                     ),
                     const SizedBox(height: 16),
-                    for (final group in const ['forties', 'other_books', 'the_9_books']) ...[
-                      Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(2, 8, 2, 10),
-                        child: Text(_groupTitle(group), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                    TextField(
+                      key: const ValueKey('book_management_search'),
+                      controller: _searchController,
+                      onChanged: (value) => setState(() => _query = value),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        labelText: tr('بحث باسم الكتاب أو المؤلف', 'Search by book or author'),
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _query.isEmpty ? null : IconButton(
+                          key: const ValueKey('book_management_clear_search'),
+                          tooltip: tr('مسح البحث', 'Clear search'),
+                          onPressed: _clearSearch,
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                       ),
-                      ..._catalog.where((book) => book.group == group).map(_bookRow),
-                    ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (_query.trim().isNotEmpty)
+                      Text(
+                        tr('${matches.length} نتيجة من ${_catalog.length} كتاب', '${matches.length} of ${_catalog.length} books'),
+                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    if (matches.isEmpty)
+                      Padding(
+                        key: const ValueKey('book_management_no_results'),
+                        padding: const EdgeInsets.symmetric(vertical: 30),
+                        child: Text(tr('لا توجد كتب مطابقة للبحث.', 'No books match your search.'), textAlign: TextAlign.center),
+                      ),
+                    for (final group in groups.entries)
+                      if (group.value.isNotEmpty) ...[
+                        Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(2, 8, 2, 10),
+                          child: Text(_groupTitle(group.key), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                        ),
+                        ...group.value.map(_bookRow),
+                      ],
                     if (_manifest != null && _manifest!.updatedAt.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
@@ -774,7 +833,7 @@ class _HadithChaptersPageState extends State<HadithChaptersPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: _green))
+          ? Center(child: CircularProgressIndicator(color: _green))
           : _error != null
               ? Center(child: Text(isEnglish ? 'Could not read the downloaded book: $_error' : 'تعذرت قراءة الكتاب المحمّل: $_error'))
               : _chapters.isEmpty
@@ -809,7 +868,7 @@ class _HadithChaptersPageState extends State<HadithChaptersPage> {
                             side: BorderSide(color: theme.dividerColor),
                           ),
                           child: ListTile(
-                            leading: const Icon(Icons.library_books_outlined, color: _gold),
+                            leading: Icon(Icons.library_books_outlined, color: appPalette.icon),
                             title: Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface)),
                             trailing: Icon(isEnglish ? Icons.chevron_right : Icons.chevron_left, color: theme.colorScheme.onSurfaceVariant),
                             onTap: () => Navigator.push(
@@ -976,7 +1035,7 @@ class _HadithReaderPageState extends State<HadithReaderPage> {
           future: _future,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator(color: _green));
+              return Center(child: CircularProgressIndicator(color: _green));
             }
             if (snapshot.hasError) {
               return Center(child: Text(isEnglish ? 'An error occurred while loading hadiths: ${snapshot.error}' : 'حدث خطأ أثناء تحميل الأحاديث: ${snapshot.error}'));
@@ -1164,12 +1223,12 @@ class _HadithReadingPage extends StatelessWidget {
                 IconButton(
                   tooltip: tr('نسخ الحديث'),
                   onPressed: onCopy,
-                  icon: Icon(Icons.copy_all_outlined, color: colors.primary),
+                  icon: Icon(Icons.copy_all_outlined, color: appPalette.icon),
                 ),
                 IconButton(
                   tooltip: tr('مشاركة الحديث'),
                   onPressed: onShare,
-                  icon: Icon(Icons.share_outlined, color: colors.primary),
+                  icon: Icon(Icons.share_outlined, color: appPalette.icon),
                 ),
               ],
             ),
@@ -1181,7 +1240,7 @@ class _HadithReadingPage extends StatelessWidget {
                 arabicParts.isnad,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.justify,
-                style: const TextStyle(color: _green, fontSize: 15.5, height: 1.9, fontWeight: FontWeight.w600),
+                style: TextStyle(color: _green, fontSize: 15.5, height: 1.9, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 10),
               SelectableText(
@@ -1190,7 +1249,7 @@ class _HadithReadingPage extends StatelessWidget {
                 textAlign: TextAlign.justify,
                 style: TextStyle(
                   color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF9BD7B0)
+                      ? appPalette.tone(Color(0xFF9BD7B0))
                       : colors.primary,
                   fontSize: 20,
                   height: 2.0,
@@ -1203,7 +1262,7 @@ class _HadithReadingPage extends StatelessWidget {
                 textAlign: TextAlign.justify,
                 style: TextStyle(
                   color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0xFF9BD7B0)
+                      ? appPalette.tone(Color(0xFF9BD7B0))
                       : colors.primary,
                   fontSize: 20,
                   height: 2.0,
@@ -1216,7 +1275,7 @@ class _HadithReadingPage extends StatelessWidget {
                   hadith.narrator.trim(),
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
-                  style: const TextStyle(color: _green, fontWeight: FontWeight.w700, fontSize: 15, height: 1.6),
+                  style: TextStyle(color: _green, fontWeight: FontWeight.w700, fontSize: 15, height: 1.6),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -1280,12 +1339,12 @@ class _HadithCard extends StatelessWidget {
                 fontSize: 19,
                 height: 2.0,
                 color: theme.brightness == Brightness.dark
-                    ? const Color(0xFF9BD7B0)
+                    ? appPalette.tone(Color(0xFF9BD7B0))
                     : theme.colorScheme.primary,
               )),
           if (hadith.narrator.isNotEmpty || hadith.english.isNotEmpty) ...[
             const Divider(height: 24),
-            if (hadith.narrator.isNotEmpty) Text(hadith.narrator, style: const TextStyle(color: _green, fontSize: 12)),
+            if (hadith.narrator.isNotEmpty) Text(hadith.narrator, style: TextStyle(color: _green, fontSize: 12)),
             if (hadith.english.isNotEmpty) Text(hadith.english, textDirection: TextDirection.ltr,
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13, height: 1.5)),
           ],
@@ -1297,7 +1356,7 @@ class _HadithCard extends StatelessWidget {
                 Clipboard.setData(ClipboardData(text: '${hadith.arabic}\n\n${book.displayTitle} — حديث ${number ?? ''}'));
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تم نسخ الحديث'))));
               },
-              icon: const Icon(Icons.copy_rounded, color: _gold, size: 20),
+              icon: Icon(Icons.copy_rounded, color: appPalette.icon, size: 20),
             ),
           ),
         ],
@@ -1391,13 +1450,13 @@ class _HadithSearchPageState extends State<HadithSearchPage>{
     body:Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:TextField(
         controller:_controller,textInputAction:TextInputAction.search,onSubmitted:_search,
-        decoration:InputDecoration(hintText:tr('اكتب كلمة أو رقم الحديث...'),prefixIcon:const Icon(Icons.search,color:_green),
+        decoration:InputDecoration(hintText:tr('اكتب كلمة أو رقم الحديث...'),prefixIcon:Icon(Icons.search,color: appPalette.icon),
           suffixIcon:IconButton(icon:const Icon(Icons.close),onPressed:(){_controller.clear();setState(()=>_results=[]);} ),
           filled:true,fillColor:Theme.of(context).colorScheme.surface,border:OutlineInputBorder(borderRadius:BorderRadius.circular(15),borderSide:BorderSide.none)),
       )),
       SizedBox(height:42,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:16),children:_filters.map((f)=>Padding(padding:const EdgeInsetsDirectional.only(end:8),child:ChoiceChip(label:Text(tr(f)),selected:_filter==f,onSelected:(_){setState(()=>_filter=f);if(_controller.text.trim().isNotEmpty)_search(_controller.text);}))).toList())),
       Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:6),child:Align(alignment:Alignment.centerRight,child:Text(tr('يتجاهل البحث التشكيل واختلافات الهمزات، ويقبل الكلمات القريبة إملائيًا.'),style:TextStyle(fontSize:11,color:Theme.of(context).colorScheme.onSurfaceVariant)))),
-      if(_loading)const LinearProgressIndicator(color:_green),
+      if(_loading)LinearProgressIndicator(color:_green),
       if(_error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(_error!)),
       Expanded(child:_results.isEmpty?Center(child:Text(_loading?tr('جارٍ البحث في أبواب الكتاب...'):tr('اكتب كلمة ثم اضغط بحثًا من لوحة المفاتيح'),style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant))):ListView.builder(padding:const EdgeInsets.all(14),itemCount:_results.length,itemBuilder:(c,i)=>_HadithCard(hadith:_results[i],book:widget.book)))
     ]));

@@ -36,14 +36,18 @@ class QooutUpdateManifest {
     String requiredString(String key) {
       final value = json[key];
       if (value is! String || value.trim().isEmpty) {
-        throw FormatException('Missing or invalid "$key" in qoout_update.json.');
+        throw FormatException(
+          'Missing or invalid "$key" in qoout_update.json.',
+        );
       }
       return value.trim();
     }
 
     final appName = requiredString('appName');
     if (appName.toLowerCase() != 'qoout') {
-      throw const FormatException('The update manifest appName must be "Qoout".');
+      throw const FormatException(
+        'The update manifest appName must be "Qoout".',
+      );
     }
 
     final versionCodeValue = json['versionCode'];
@@ -74,8 +78,10 @@ class QooutUpdateManifest {
     final hashValue = hash is String && hash.trim().isNotEmpty
         ? hash.trim().toLowerCase()
         : null;
-    if (hashValue != null && !RegExp(r'^[a-f0-9]{64}$').hasMatch(hashValue)) {
-      throw const FormatException('apkSha256 must contain 64 hexadecimal characters.');
+    if (hashValue == null || !RegExp(r'^[a-f0-9]{64}$').hasMatch(hashValue)) {
+      throw const FormatException(
+        'apkSha256 must contain 64 hexadecimal characters.',
+      );
     }
 
     return QooutUpdateManifest(
@@ -90,7 +96,8 @@ class QooutUpdateManifest {
     );
   }
 
-  bool isNewerThan(int installedVersionCode) => versionCode > installedVersionCode;
+  bool isNewerThan(int installedVersionCode) =>
+      versionCode > installedVersionCode;
 }
 
 class QooutUpdateCheck {
@@ -136,7 +143,8 @@ class QooutBackgroundDownloadSnapshot {
   final int? reason;
   final QooutDownloadedApk? downloadedApk;
 
-  bool get isActive => const {'PENDING', 'RUNNING', 'PAUSED'}.contains(status);
+  bool get isActive =>
+      const {'PENDING', 'RUNNING', 'PAUSED', 'USER_PAUSED'}.contains(status);
   bool get isSuccessful => status == 'SUCCESSFUL' && downloadedApk != null;
   bool get isFailed => status == 'FAILED' || status == 'NOT_FOUND';
 }
@@ -150,7 +158,8 @@ Uri normalizeQooutDownloadUrl(String raw) {
   }
 
   final host = uri.host.toLowerCase();
-  final isDriveHost = host == 'drive.google.com' ||
+  final isDriveHost =
+      host == 'drive.google.com' ||
       host == 'www.drive.google.com' ||
       host == 'drive.usercontent.google.com';
   if (!isDriveHost) return uri;
@@ -176,7 +185,7 @@ Uri normalizeQooutDownloadUrl(String raw) {
 
 class QooutUpdateService {
   QooutUpdateService({String? manifestUrl})
-      : manifestUrl = (manifestUrl ?? qooutUpdateManifestUrl).trim();
+    : manifestUrl = (manifestUrl ?? qooutUpdateManifestUrl).trim();
 
   final String manifestUrl;
   static const MethodChannel _channel = MethodChannel('com.qoout/app_update');
@@ -185,14 +194,17 @@ class QooutUpdateService {
   static const String _pendingPathKey = 'qoout_update_pending_apk_path';
   static const String _pendingVersionKey = 'qoout_update_pending_version_code';
   static const String _pendingStartedAtKey = 'qoout_update_pending_started_at';
-  static const String _backgroundDownloadIdKey = 'qoout_update_download_manager_id';
-  static const String _backgroundVersionKey = 'qoout_update_download_version_code';
+  static const String _backgroundDownloadIdKey =
+      'qoout_update_download_manager_id';
+  static const String _backgroundVersionKey =
+      'qoout_update_download_version_code';
   static const String _backgroundPathKey = 'qoout_update_download_file_path';
   static const String _autoDownloadKey = 'qoout_auto_download_updates';
-  static final Map<int, Future<QooutBackgroundDownloadSnapshot>> _inFlightDownloads = {};
+  static final Map<int, Future<QooutBackgroundDownloadSnapshot>>
+  _inFlightDownloads = {};
 
-  bool get isConfigured => manifestUrl.isNotEmpty &&
-      !manifestUrl.contains('REPLACE_WITH_');
+  bool get isConfigured =>
+      manifestUrl.isNotEmpty && !manifestUrl.contains('REPLACE_WITH_');
 
   Future<QooutUpdateCheck> checkForUpdate() async {
     if (!isConfigured) {
@@ -201,11 +213,16 @@ class QooutUpdateService {
       );
     }
 
-    final bytes = await _getBytes(normalizeQooutDownloadUrl(manifestUrl), _maxManifestBytes);
+    final bytes = await _getBytes(
+      normalizeQooutDownloadUrl(manifestUrl),
+      _maxManifestBytes,
+    );
     final decoded = utf8.decode(bytes, allowMalformed: false);
     final dynamic value = jsonDecode(decoded);
     if (value is! Map<String, dynamic>) {
-      throw const FormatException('qoout_update.json must contain a JSON object.');
+      throw const FormatException(
+        'qoout_update.json must contain a JSON object.',
+      );
     }
     final manifest = QooutUpdateManifest.fromJson(value);
     final packageInfo = await PackageInfo.fromPlatform();
@@ -218,24 +235,37 @@ class QooutUpdateService {
   }
 
   Future<Uint8List> _getBytes(Uri uri, int maxBytes) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20);
     try {
-      final request = await client.getUrl(uri).timeout(const Duration(seconds: 25));
+      final request = await client
+          .getUrl(uri)
+          .timeout(const Duration(seconds: 25));
       request.headers.set(HttpHeaders.userAgentHeader, 'Qoout-Updater/1.0');
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json, application/octet-stream, */*');
+      request.headers.set(
+        HttpHeaders.acceptHeader,
+        'application/json, application/octet-stream, */*',
+      );
       // Drive file IDs remain stable across Manage versions uploads; bypass stale manifest caches.
       request.headers.set('Cache-Control', 'no-cache, no-store, max-age=0');
       request.headers.set('Pragma', 'no-cache');
-      final response = await request.close().timeout(const Duration(seconds: 45));
+      final response = await request.close().timeout(
+        const Duration(seconds: 45),
+      );
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException('HTTP ${response.statusCode} while reading the update manifest.', uri: uri);
+        throw HttpException(
+          'HTTP ${response.statusCode} while reading the update manifest.',
+          uri: uri,
+        );
       }
       final builder = BytesBuilder(copy: false);
       var received = 0;
       await for (final chunk in response.timeout(const Duration(seconds: 60))) {
         received += chunk.length;
         if (received > maxBytes) {
-          throw const FormatException('The update manifest is unexpectedly large.');
+          throw const FormatException(
+            'The update manifest is unexpectedly large.',
+          );
         }
         builder.add(chunk);
       }
@@ -275,23 +305,36 @@ class QooutUpdateService {
   Future<QooutBackgroundDownloadSnapshot> _startBackgroundApkDownload(
     QooutUpdateManifest manifest,
   ) async {
+    if (manifest.apkSha256 == null)
+      throw const FormatException('Missing APK integrity hash.');
     final prefs = await QoootPrefs.instance();
     final oldId = prefs.getInt(_backgroundDownloadIdKey);
     final oldVersion = prefs.getInt(_backgroundVersionKey);
 
     if (oldId != null && oldVersion == manifest.versionCode) {
       try {
-        final existing = await getBackgroundDownloadSnapshot(manifest: manifest);
+        final existing = await getBackgroundDownloadSnapshot(
+          manifest: manifest,
+        );
         if (existing != null && !existing.isFailed) return existing;
       } catch (error) {
         debugPrint('Qoout updater discarded an invalid cached APK: $error');
-        await clearBackgroundDownload(deleteFile: true, removeSystemRecord: true);
+        await clearBackgroundDownload(
+          deleteFile: true,
+          removeSystemRecord: true,
+        );
       }
     }
 
     if (oldId != null) {
       try {
-        await _channel.invokeMethod<int>('removeBackgroundApkDownload', {'downloadId': oldId});
+        if (oldId == -84) {
+          await controlDownload('cancel');
+        } else {
+          await _channel.invokeMethod<int>('removeBackgroundApkDownload', {
+            'downloadId': oldId,
+          });
+        }
       } catch (_) {}
     }
     final oldPath = prefs.getString(_backgroundPathKey);
@@ -303,24 +346,32 @@ class QooutUpdateService {
     }
 
     final response = await _channel.invokeMapMethod<String, dynamic>(
-      'enqueueBackgroundApkDownload',
+      'controlledUpdate',
       {
+        'action': 'start',
         'url': normalizeQooutDownloadUrl(manifest.apkUrl).toString(),
         'fileName': 'Qoout_${manifest.versionCode}.apk',
         'title': 'تحديث قُوت ${manifest.latestVersion}',
         'description': 'يستمر تنزيل التحديث في الخلفية حتى عند مغادرة التطبيق.',
       },
     );
-    if (response == null) throw StateError('Android did not start the background download.');
+    if (response == null)
+      throw StateError('Android did not start the background download.');
     final downloadId = (response['downloadId'] as num?)?.toInt();
     final filePath = response['filePath'] as String?;
     if (downloadId == null || filePath == null || filePath.isEmpty) {
-      throw StateError('Android returned incomplete background-download information.');
+      throw StateError(
+        'Android returned incomplete background-download information.',
+      );
     }
 
     await prefs.setInt(_backgroundDownloadIdKey, downloadId);
     await prefs.setInt(_backgroundVersionKey, manifest.versionCode);
     await prefs.setString(_backgroundPathKey, filePath);
+    await prefs.setString(
+      'qoout_download_expected_sha256',
+      manifest.apkSha256!,
+    );
     return QooutBackgroundDownloadSnapshot(
       status: 'PENDING',
       receivedBytes: 0,
@@ -336,29 +387,44 @@ class QooutUpdateService {
     final downloadId = prefs.getInt(_backgroundDownloadIdKey);
     final versionCode = prefs.getInt(_backgroundVersionKey);
     final filePath = prefs.getString(_backgroundPathKey);
-    if (downloadId == null || versionCode == null || filePath == null || filePath.isEmpty) {
+    if (downloadId == null ||
+        versionCode == null ||
+        filePath == null ||
+        filePath.isEmpty) {
       return null;
     }
     if (manifest != null && manifest.versionCode != versionCode) return null;
 
     final raw = await _channel.invokeMapMethod<String, dynamic>(
-      'queryBackgroundApkDownload',
+      downloadId == -84
+          ? 'controlledUpdateSnapshot'
+          : 'queryBackgroundApkDownload',
       {'downloadId': downloadId, 'versionCode': versionCode},
     );
     final nativePath = raw?['filePath'] as String?;
     if (nativePath != null && nativePath.isNotEmpty && nativePath != filePath) {
       await prefs.setString(_backgroundPathKey, nativePath);
     }
-    final resolvedFilePath = nativePath?.isNotEmpty == true ? nativePath! : filePath;
+    final resolvedFilePath = nativePath?.isNotEmpty == true
+        ? nativePath!
+        : filePath;
     final status = raw?['status'] as String? ?? 'NOT_FOUND';
     final received = (raw?['bytesDownloaded'] as num?)?.toInt() ?? 0;
     final total = (raw?['totalBytes'] as num?)?.toInt() ?? 0;
     final reason = (raw?['reason'] as num?)?.toInt();
 
     if (status == 'SUCCESSFUL' || status == 'NOT_FOUND') {
+      final expectedHash =
+          manifest?.apkSha256 ??
+          prefs.getString('qoout_download_expected_sha256');
+      if (expectedHash == null) {
+        throw const FormatException(
+          'تعذر التحقق من التحديث: بيانات البصمة غير متاحة. أعد فحص التحديثات.',
+        );
+      }
       final file = File(resolvedFilePath);
       if (await file.exists() && await file.length() >= 4) {
-        final apk = await _validateApkFile(file, expectedSha256: manifest?.apkSha256);
+        final apk = await _validateApkFile(file, expectedSha256: expectedHash);
         return QooutBackgroundDownloadSnapshot(
           status: 'SUCCESSFUL',
           receivedBytes: apk.bytes,
@@ -392,12 +458,22 @@ class QooutUpdateService {
     File file, {
     String? expectedSha256,
   }) async {
+    if (expectedSha256 == null ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256)) {
+      throw const FormatException('Missing APK integrity hash.');
+    }
     final bytes = await file.length();
     if (bytes < 4 || bytes > _maxApkBytes) {
       throw const FormatException('The downloaded APK size is invalid.');
     }
-    final magic = await file.openRead(0, 4).expand((chunk) => chunk).take(4).toList();
-    if (magic.length != 4 || magic[0] != 0x50 || magic[1] != 0x4B ||
+    final magic = await file
+        .openRead(0, 4)
+        .expand((chunk) => chunk)
+        .take(4)
+        .toList();
+    if (magic.length != 4 ||
+        magic[0] != 0x50 ||
+        magic[1] != 0x4B ||
         !(magic[2] == 0x03 || magic[2] == 0x05 || magic[2] == 0x07)) {
       throw const FormatException(
         'الرابط لم يُرجع ملف APK صالحاً. قد يكون Google Drive أعاد صفحة تأكيد HTML بدلاً من الملف.',
@@ -405,10 +481,26 @@ class QooutUpdateService {
     }
     final digest = await sha256.bind(file.openRead()).first;
     final digestText = digest.toString().toLowerCase();
-    if (expectedSha256 != null && digestText != expectedSha256) {
-      throw const FormatException('فشل التحقق من بصمة SHA-256 للملف؛ تم إلغاء التثبيت لحماية جهازك.');
+    if (digestText != expectedSha256) {
+      throw const FormatException(
+        'فشل التحقق من بصمة SHA-256 للملف؛ تم إلغاء التثبيت لحماية جهازك.',
+      );
     }
-    return QooutDownloadedApk(filePath: file.path, bytes: bytes, sha256: digestText);
+    return QooutDownloadedApk(
+      filePath: file.path,
+      bytes: bytes,
+      sha256: digestText,
+    );
+  }
+
+  Future<void> controlDownload(String action) async {
+    final prefs = await QoootPrefs.instance();
+    final id = prefs.getInt(_backgroundDownloadIdKey);
+    if (id != -84 && action != 'cancel')
+      throw StateError(
+        'التنزيل بدأ بإصدار قديم؛ ألغِه وابدأ تنزيلًا جديدًا لاستخدام الإيقاف المؤقت.',
+      );
+    await _channel.invokeMethod('controlledUpdate', {'action': action});
   }
 
   Future<void> clearBackgroundDownload({
@@ -420,9 +512,17 @@ class QooutUpdateService {
     final path = prefs.getString(_backgroundPathKey);
     if (removeSystemRecord && id != null) {
       try {
-        await _channel.invokeMethod<int>('removeBackgroundApkDownload', {'downloadId': id});
+        if (id == -84) {
+          await controlDownload('cancel');
+        } else {
+          await _channel.invokeMethod<int>('removeBackgroundApkDownload', {
+            'downloadId': id,
+          });
+        }
       } catch (error) {
-        debugPrint('Qoout updater could not remove DownloadManager record: $error');
+        debugPrint(
+          'Qoout updater could not remove DownloadManager record: $error',
+        );
       }
     }
     if (deleteFile && path != null && path.isNotEmpty) {
@@ -436,6 +536,7 @@ class QooutUpdateService {
     await prefs.remove(_backgroundDownloadIdKey);
     await prefs.remove(_backgroundVersionKey);
     await prefs.remove(_backgroundPathKey);
+    await prefs.remove('qoout_download_expected_sha256');
   }
 
   /// Runs on app startup only when the user enabled automatic downloading.
@@ -451,7 +552,11 @@ class QooutUpdateService {
       if (!await getAutoDownloadEnabled()) return;
       final service = QooutUpdateService();
       final check = await service.checkForUpdate();
-      if (check.hasUpdate) {
+      if (check.hasUpdate &&
+          (await QoootPrefs.instance()).getInt(
+                'qoout_cancelled_update_version',
+              ) !=
+              check.manifest.versionCode) {
         await service.startBackgroundApkDownload(check.manifest);
       }
     } catch (error) {
@@ -468,8 +573,12 @@ class QooutUpdateService {
     await _channel.invokeMethod<void>('openInstallPermissionSettings');
   }
 
-  Future<void> launchInstaller(QooutDownloadedApk apk, int targetVersionCode) async {
-    if (!Platform.isAndroid) throw UnsupportedError('APK installation is supported on Android only.');
+  Future<void> launchInstaller(
+    QooutDownloadedApk apk,
+    int targetVersionCode,
+  ) async {
+    if (!Platform.isAndroid)
+      throw UnsupportedError('APK installation is supported on Android only.');
     await markInstallerPending(apk.filePath, targetVersionCode);
     try {
       final launched = await _channel.invokeMethod<bool>('installApk', {
@@ -489,11 +598,17 @@ class QooutUpdateService {
     }
   }
 
-  static Future<void> markInstallerPending(String path, int targetVersionCode) async {
+  static Future<void> markInstallerPending(
+    String path,
+    int targetVersionCode,
+  ) async {
     final prefs = await QoootPrefs.instance();
     await prefs.setString(_pendingPathKey, path);
     await prefs.setInt(_pendingVersionKey, targetVersionCode);
-    await prefs.setInt(_pendingStartedAtKey, DateTime.now().millisecondsSinceEpoch);
+    await prefs.setInt(
+      _pendingStartedAtKey,
+      DateTime.now().millisecondsSinceEpoch,
+    );
   }
 
   static Future<void> clearPendingInstaller({bool deleteFile = true}) async {

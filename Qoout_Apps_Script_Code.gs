@@ -55,6 +55,9 @@ function doPost(e) {
     const appVersion = cleanText(data.appVersion || 'غير معروف', 50);
     const versionCode = cleanText(data.versionCode || 'غير معروف', 30);
     const deviceModel = cleanText(data.deviceModel || 'غير معروف', 100);
+    const deviceManufacturer = cleanText(data.deviceManufacturer || 'غير معروف', 100);
+    const deviceBrand = cleanText(data.deviceBrand || 'غير معروف', 100);
+    const timezoneId = cleanText(data.timezoneId || 'غير معروف', 100);
     const androidVersion = cleanText(data.androidVersion || 'غير معروف', 100);
     const locale = cleanText(data.locale || 'غير معروف', 30);
     const receivedAt = Utilities.formatDate(
@@ -78,7 +81,10 @@ function doPost(e) {
       'التطبيق: Qoout\n' +
       'الإصدار: ' + appVersion + '\n' +
       'رقم الإصدار: ' + versionCode + '\n' +
-      'الجهاز: ' + deviceModel + '\n' +
+      'موديل الهاتف: ' + deviceModel + '\n' +
+      'الشركة المصنعة: ' + deviceManufacturer + '\n' +
+      'العلامة التجارية: ' + deviceBrand + '\n' +
+      'المنطقة الزمنية: ' + timezoneId + '\n' +
       'إصدار النظام: ' + androidVersion + '\n' +
       'لغة التطبيق: ' + locale + '\n' +
       'وقت الاستلام: ' + receivedAt + '\n\n' +
@@ -99,7 +105,10 @@ function doPost(e) {
           <table style="width:100%;border-collapse:collapse">
             <tr><td>الإصدار</td><td>${escapeHtml(appVersion)}</td></tr>
             <tr><td>رقم الإصدار</td><td>${escapeHtml(versionCode)}</td></tr>
-            <tr><td>الجهاز</td><td>${escapeHtml(deviceModel)}</td></tr>
+            <tr><td>موديل الهاتف</td><td>${escapeHtml(deviceModel)}</td></tr>
+            <tr><td>الشركة المصنعة</td><td>${escapeHtml(deviceManufacturer)}</td></tr>
+            <tr><td>العلامة التجارية</td><td>${escapeHtml(deviceBrand)}</td></tr>
+            <tr><td>المنطقة الزمنية</td><td>${escapeHtml(timezoneId)}</td></tr>
             <tr><td>إصدار النظام</td><td>${escapeHtml(androidVersion)}</td></tr>
             <tr><td>لغة التطبيق</td><td>${escapeHtml(locale)}</td></tr>
             <tr><td>وقت الاستلام</td><td>${escapeHtml(receivedAt)}</td></tr>

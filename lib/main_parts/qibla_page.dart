@@ -1,5 +1,15 @@
 part of '../main.dart';
 
+void openQiblaScreen(BuildContext context) {
+  Navigator.of(context).push(FastPageRoute(
+    builder: (_) => Scaffold(
+      appBar: AppBar(title: Text(tr('القبلة', 'Qibla'))),
+      body: const SafeArea(child: QiblaPage()),
+    ),
+  ));
+}
+
+
 class QiblaPage extends StatefulWidget {
   final bool isActive;
   const QiblaPage({super.key, this.isActive = true});
@@ -150,8 +160,11 @@ class _QiblaPageState extends State<QiblaPage> {
     setState(() { _loading = true; _error = null; });
     var hasUsableCachedFix = false;
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        throw Exception(tr('يرجى تفعيل خدمة الموقع (GPS) من إعدادات الهاتف.'));
+      final enabled = await ensureDeviceLocationEnabled();
+      if (!mounted) return;
+      if (!enabled) {
+        setState(() { _loading = false; _error = tr('يرجى تفعيل خدمة الموقع (GPS) من إعدادات الهاتف.'); });
+        return;
       }
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
@@ -259,9 +272,9 @@ class _QiblaPageState extends State<QiblaPage> {
                 child: Stack(alignment: Alignment.center, children: [
                   Positioned(top: 16, child: Text(isEnglish ? 'N' : 'ق', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold))),
                   if (direction != null && heading != null)
-                    Transform.rotate(angle: relative, child: Icon(Icons.navigation_rounded, size: 105, color: green))
+                    Transform.rotate(angle: relative, child: Icon(Icons.navigation_rounded, size: 105, color: appPalette.icon))
                   else
-                    Icon(Icons.explore_outlined, size: 100, color: green),
+                    Icon(Icons.explore_outlined, size: 100, color: appPalette.icon),
                   Positioned(bottom: 20, child: Text(tr('اتجاه القبلة'), style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold))),
                 ]))),
               const SizedBox(height: 28),
@@ -288,7 +301,7 @@ class _QiblaPageState extends State<QiblaPage> {
         onPressed: _loading ? null : _locate,
         icon: _loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.my_location),
         label: Text(_loading ? tr('جارٍ تحديد الموقع…') : hasLocation ? tr('موقعي الحالي', 'Current location') : tr('تحديد موقعي')),
-        style: FilledButton.styleFrom(backgroundColor: green, padding: const EdgeInsets.all(15)),
+        style: FilledButton.styleFrom(backgroundColor: (!appPalette.dark && appPalette.light == 'gold') ? appPalette.icon : green, padding: const EdgeInsets.all(15)),
       )),
     ]));
   }
@@ -312,8 +325,8 @@ class _KaabaAlignmentIndicator extends StatelessWidget {
         height: 50,
         fit: BoxFit.contain,
         colorFilter: ColorFilter.mode(
-          // Tint the SVG itself: soft gray when searching, dark green when aligned.
-          lit ? const Color(0xFF006C42) : const Color(0xFF9AA29D),
+          // Match the cyan icon accent exactly when the Qibla is aligned.
+          lit ? ((appPalette.cyan || (!appPalette.dark && appPalette.light == 'gold')) ? appPalette.icon : const Color(0xFF006C42)) : const Color(0xFF9AA29D),
           BlendMode.srcIn,
         ),
       ),

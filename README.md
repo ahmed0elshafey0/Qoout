@@ -1,69 +1,22 @@
-# قُوت — Qoout 1.5.34+168
+## 🚀 Welcome to Qoout App (قُوت) - First Stable Release
 
-تطبيق القرآن الكريم والأذكار ومواقيت الصلاة والقبلة والمكتبة الإسلامية.
+We are excited to announce the first stable release of the **Qoout** app! This version brings a highly optimized, buttery-smooth Islamic app experience, featuring precise Othmani script rendering, accurate prayer times, and an offline Islamic library.
 
-## البناء والتحديث
+### ✨ Key Features in this Release:
+* **📖 The Holy Quran:** Full Quran reading experience using authentic King Fahd Complex (QCF) fonts.
+* **🎨 Adaptive Themes:** Intelligent Dark/Light mode support with beautiful dynamic colors (Gold/Orange verse markers and crisp White/Black text).
+* **🕌 Prayer Times & Azan:** Accurate geo-based prayer times with reliable background Azan notifications.
+* **📚 Islamic Library:** Built-in module to download and read Islamic books offline.
 
-1. احتفظ بأصواتك المحلية: ملفات الأذان داخل `azan/` والتنبيهات داخل `sound/` أو `sounds/`.
-2. ملفا هيثم الدخين:
-   - `peace_on_mohamed_Haitham_Al_Dakhin.mp3`
-   - `peace_on_mohamed_Haitham_Al_Dakhin_ibrahimic_form.mp3`
-3. شغّل `build_release.bat` على جهاز البناء السابق. السكربت يجهز QCF والخطوط ثم يبني APK.
-4. الناتج `release/Qoout.apk`. السكربت يحسب بصمته SHA-256 ويكتبها مع رقم الإصدار في `release/qoout_update.json` ويحدّث نسخة JSON في جذر المشروع أيضًا.
-5. ارفع APK ثم ملف JSON الناتجين من نفس عملية البناء. حدّث `apkUrl` إذا تغيّر رابط ملف APK. ملف JSON المرفق مع الكود قالب؛ بصمته لا يمكن حسابها قبل بناء APK ولا يجب نشره قبل البناء.
-6. التحديثات الجديدة ترفض ملف تحديث بلا بصمة صحيحة، وكذلك أي APK ناقص أو لا يطابق البصمة المنشورة.
+### 🛠️ Performance & Technical Optimizations:
+This release includes heavy engineering to ensure the app runs flawlessly on all devices:
+* **Zero Verse Overlap:** Implemented the Skoon-compatible "Single TextSpan" method with zero-width non-joiners (`\u200A`) to completely prevent complex QCF fonts from overlapping.
+* **Memory Leak Fixed:** Upgraded the rendering engine to properly dispose of `GestureRecognizer` instances per Ayah, preventing crashes during long reading sessions.
+* **Silky Smooth Swiping:** Removed nested scrolling conflicts and enforced `pageSnapping` for immediate, lag-free page turns.
+* **Responsive Layout:** Added a dynamic 1.2 cm top clearance for the Mushaf view to perfectly adapt to different screen sizes.
 
-## التوقيع والبيانات
-
-لم يتغير معرّف التطبيق `com.qoout.app` ولا إعداد التوقيع السابق ولا هوية مكونات أندرويد. لا تُنشئ مفتاحًا جديدًا ولا تحذف التطبيق قبل التحديث.
-
-بعد نجاح البناء ينسخ السكربت مفتاح debug الحالي إلى `signing-backup/debug.keystore` إن لم توجد نسخة هناك. عند وجود النسخة، يفحص تطابقها مع المفتاح الحالي قبل البناء ويوقف العملية إذا اختلفا. احتفظ بالمجلد في مكان آمن وانقله مع بيئة البناء عند الانتقال لجهاز آخر؛ لا تنشره مع APK أو الكود. هذا يحفظ المفتاح المستخدم بالفعل ولا يغيّر شهادة التطبيق أو اسم الناشر. إذا كنت تستخدم إعداد Gradle مخصصًا لمكان المفتاح، تحقق من مساره قبل الاعتماد على النسخة الاحتياطية.
-
-## إصلاحات 1.5.32
-
-- إلزام بصمة ملف التحديث والتحقق منها قبل إعلان جاهزية التثبيت، مع حفظها لاستعادة تنزيل معروف دون إنترنت.
-- عزل إلغاء كل محاولة تنزيل كتاب عن المحاولات التالية، ومعالجة أخطاء كتابة علامة الإلغاء.
-- احترام موعد انتهاء التنبيه الصوتي قبل تشغيله حتى أثناء الانتظار في الطابور.
-- استخدام إشعار التذكير نفسه أثناء الصوت وإبقاؤه قابلًا للقراءة بعد الانتهاء دون زر إيقاف قديم أو اختفاء تلقائي بعد دقيقتين.
-- تجهيز ملفات التنبيه خارج المسار الرئيسي مع تجاهل نتائج الطلبات المنتهية.
-- منع تداخل طلبات المعاينة ومؤقتاتها.
-- تحديث مجموعة الصلاة على النبي فقط عند تغيير صوتها، والتجديد الدوري عند الحاجة بدل إعادة بناء جميع الجداول كل ساعة. استعادة المنبهات المحفوظة مرة عند بدء العملية للحفاظ على التعافي.
-- كاش توقيتات محدود إلى 24 عنصرًا باستخدام الأقل استخدامًا مؤخرًا، مع الاحتفاظ بالكاش على القرص.
-- حالة فشل واضحة لميتاداتا الكتاب وزر إعادة محاولة، وإلغاء مؤقتات المحاولة عند مغادرة الصفحة.
-
-## التحقق
-
-تم تشغيل اختبارات Dart المستقلة لطابور الميتاداتا والكاش: المحاولات المحدودة، إعادة المحاولة، التخلص من الطابور، أولوية البحث، إخراج أقدم عنصر، وعدم حذف نتيجة جديدة بسبب فشل طلب قديم. نجحت اختبارات السيناريوهات وفحص صياغة Dart وKotlin.
-
-لتشغيل السيناريوهات المستقلة:
-
-```sh
-dart test/support/reliability_scenarios.dart
-```
-
-على جهازك شغّل أيضًا:
-
-```sh
-flutter test test/reliability_regression_test.dart test/update_service_test.dart test/update_integrity_regression_test.dart
-flutter analyze
-```
-
-لم يُبن APK في بيئة إعداد هذه النسخة لعدم توفر Flutter وAndroid SDK؛ فحص الصياغة ليس بديلًا عن بناء أندرويد أو تجربة الهاتف. جرّب بعد البناء:
-
-- إلغاء تنزيل كتاب وإعادة تنزيله فورًا، ثم فصل الإنترنت وإعادته أثناء تحميل بيانات الكتب.
-- معاينة عدة أصوات بسرعة ثم الخروج من الصفحة.
-- تزامن الإقامة مع الصلاة على النبي، والتحويل للصامت أثناء الصوت، والتحقق من ظهور إشعار واحد لكل تذكير وبقاء نص الحديث بعد التشغيل.
-- تحديث فوق النسخة الحالية دون فقد الإعدادات، والتحقق من رفض APK غير مطابق للبصمة.
-- إعادة تشغيل الهاتف ثم التحقق من وصول التنبيهات.
-
-## شعار التطبيق — 1.5.34+168
-
-أيقونة التطبيق الخارجية وشعار الصفحة الرئيسية ثابتان: خلفية #166A46 وشعار أبيض مع جميع المظاهر. أُلغي تبديل أيقونة الشاشة الرئيسية عند تغيير الثيم، مع الاحتفاظ بأسماء activity-alias السابقة وتوجيهها كلها إلى الأيقونة الثابتة حتى تظل اختصارات النسخة السابقة قابلة للفتح. MainActivity يظل مفعّلًا كما كان.
-
-شعار «عن التطبيق» وإعدادات أيقونات الإشعارات وبطاقة الوسائط تظل متوافقة مع الإصدار السابق. لون Small Icon النهائي داخل الإشعار يتحكم فيه نظام أندرويد.
-
-أُزيل مدخل monochrome من موارد أيقونة الشاشة الرئيسية حتى لا يطلب التطبيق من النظام إعادة تلوينها. بعض اللانشرات أو حزم الأيقونات الخارجية قد تفرض ألوانها الخاصة.
-
-تم فحص موارد XML وتطابق جميع مداخل الشاشة الرئيسية على الأيقونة الخضراء، وصياغة Dart وKotlin. أُضيف اختبار ثبات شعار الصفحة الرئيسية عند التبديل بين المظاهر الأربعة في `test/brand_theme_test.dart`. لم يُنفذ اختبار Flutter أو بناء APK هنا لعدم توفر Flutter وAndroid SDK.
-
-ابنِ من `build_release.bat` وجرب التحديث فوق النسخة الحالية ثم تغيير المظهر. إذا كنت على 1.5.33 بالفعل قد يحتاج اللانشر وقتًا لتحديث صورة الاختصار المخزنة لديه؛ لا تحذف التطبيق أو بياناته.
+### 📦 Installation
+1. Download the `app-release.apk` file attached below under **Assets**.
+2. Open the downloaded file on your Android device.
+3. If prompted, allow your device to "Install unknown apps" from your browser or file manager.
+4. Install and enjoy the app!

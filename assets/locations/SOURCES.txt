@@ -1,0 +1,4 @@
+Countries/regions: https://github.com/dr5hn/countries-states-cities-database
+Source JSON: countries.json and states.json, fetched 2026-11-16.
+Derived dataset regions.json retains country/region names, Arabic translations and representative coordinates only. Distributed under ODbL 1.0; see LICENSE.txt.
+Coordinates represent regions, not the exact user location.

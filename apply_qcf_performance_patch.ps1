@@ -289,6 +289,28 @@ if ([regex]::Matches($pageSourceText, '(?m)^\s*physics:\s*widget\.physics,\s*$')
     throw 'Expected exactly one upstream PageView physics argument.'
 }
 
+# Vertical Mushaf browsing: PageviewQuran has no axis parameter, so expose a
+# tiny static switch (QooutMushafScroll.axis) that Qoout sets before building
+# the pager, and feed it to the single upstream PageView.builder call.
+$pageSourceText = Get-Content -LiteralPath $pageViewSource -Raw -Encoding UTF8
+if ($pageSourceText -notmatch 'QooutMushafScroll') {
+    $pageSourceText = [regex]::Replace(
+        $pageSourceText,
+        '(?m)^(\s*)physics:\s*widget\.physics,\s*$',
+        '$1physics: widget.physics,' + "`r`n" + '$1scrollDirection: QooutMushafScroll.axis,',
+        1
+    )
+    $pageSourceText = $pageSourceText.TrimEnd() + "`r`n`r`n" +
+        "/// Qoout: scroll axis used by PageviewQuran (set before building the pager).`r`n" +
+        "class QooutMushafScroll {`r`n" +
+        "  static Axis axis = Axis.horizontal;`r`n" +
+        "}`r`n"
+    if ($pageSourceText -notmatch 'scrollDirection:\s*QooutMushafScroll\.axis') {
+        throw 'Could not apply the vertical scroll direction to PageviewQuran.'
+    }
+    Write-Utf8NoBom $pageViewSource $pageSourceText
+}
+
 # Remove the nested vertical scrolling widgets from each QCF page. The old
 # Scrollbar -> SingleChildScrollView -> shrink-wrapped ListView stack installed
 # multiple vertical drag recognizers inside the horizontal PageView. That made

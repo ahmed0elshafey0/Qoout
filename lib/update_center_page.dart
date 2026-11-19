@@ -1,4 +1,5 @@
 import 'app_palette.dart';
+import 'brand_avatar.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -405,12 +406,8 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
               borderRadius: BorderRadius.circular(22),
             ),
             child: Row(children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(17)),
-                child: const Icon(Icons.system_update_alt_rounded, color: Color(0xFFE7D3AD), size: 30),
-              ),
+              // Same artwork as the launcher icon on the home screen.
+              const QooutLogo(size: 56, homeHeader: true),
               const SizedBox(width: 15),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(tr('مركز تحديثات قُوت', 'Qoout Update Center'), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
@@ -500,9 +497,11 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
                         : _downloaded == null
                             ? _downloadUpdate
                             : (_canInstall ? _installDownloaded : _openInstallPermission),
-                    icon: Icon(_downloaded != null
-                        ? (_canInstall ? Icons.install_mobile_rounded : Icons.security_rounded)
-                        : Icons.download_rounded),
+                    icon: _downloaded != null
+                        ? (_canInstall
+                            ? const QooutLogo(size: 26, homeHeader: true)
+                            : const Icon(Icons.security_rounded))
+                        : const Icon(Icons.download_rounded),
                     label: Text(_downloading
                         ? tr('جارٍ تحميل التحديث...', 'Downloading update…')
                         : _installing

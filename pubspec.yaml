@@ -1,7 +1,7 @@
 name: qoout
 description: تطبيق قُوت للقرآن الكريم والأذكار والصلاة والمكتبة الإسلامية
 publish_to: 'none'
-version: 1.5.34+168
+version: 1.5.60+194
 environment:
   sdk: '>=3.3.0 <4.0.0'
 
@@ -147,6 +147,7 @@ flutter:
         - asset: assets/fonts/el_messiri/ElMessiri-variable.ttf
           weight: 700
   assets:
+    - assets/locations/
     - assets/zakat/
     - sounds/
     - sound/
@@ -165,7 +166,10 @@ flutter:
     - assets/branding/qoout_icon.png
     - assets/branding/qoout_profile_default.png
     - assets/kaaba.svg
+    - assets/icons/quran_sidebar.svg
     - assets/icons/prayer_beads.svg
+    - assets/icons/ayah_quran.svg
+    - assets/icons/allah_names.svg
     - assets/duas/duas.json
     - assets/data/ahadith.json
 

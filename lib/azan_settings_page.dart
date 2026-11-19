@@ -41,24 +41,55 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
   };
   final Set<String> _saving = <String>{};
   String _delivery = 'notification';
+  // Kept independently of the notification-vs-continuous playback choice.
+  String _continuousAudioRoute = 'media';
   bool _loading = true;
   bool _previewBusy = false;
   String? _previewingPrayer;
+  Future<void> _previewQueue = Future<void>.value();
+  int _previewRequest = 0;
   Set<String> _availableVoices = <String>{};
+  bool _healingSchedule = false;
+
+  /// Silent background self-heal: if an adhan is enabled but the native queue is
+  /// empty (e.g. after an app update or a cleared queue), rebuild it without UI.
+  Future<void> _ensureScheduleInBackground() async {
+    if (_healingSchedule) return;
+    _healingSchedule = true;
+    try {
+      final status = await _backgroundChannel
+          .invokeMapMethod<String, dynamic>('getAdhanScheduleStatus');
+      final scheduled = status?['scheduledCount'] as int? ?? 0;
+      final anyEnabled = _modes.values.any((mode) => mode != 'off');
+      if (anyEnabled && scheduled == 0) {
+        for (final prayer in _prayers) {
+          if (_modes[prayer.key] != 'off') {
+            await DhikrNotifications.instance
+                .scheduleSinglePrayerAdhan(prayer.key);
+          }
+        }
+      }
+    } catch (_) {
+      // Background scheduling is retried by the native refresh service.
+    } finally {
+      _healingSchedule = false;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     AdhanAudioService.setPreviewCompletedHandler(
       () {
-        if (mounted)
-          setState(() {
-            _previewingPrayer = null;
-            _previewBusy = false;
-          });
+        // Ignore completion of the previous voice during a replacement.
+        if (!mounted || _previewBusy) return;
+        setState(() {
+          _previewingPrayer = null;
+          _previewBusy = false;
+        });
       },
       onFailed: (message) {
-        if (!mounted) return;
+        if (!mounted || _previewBusy) return;
         setState(() {
           _previewingPrayer = null;
           _previewBusy = false;
@@ -77,6 +108,8 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
     await CustomAdhanPage.refreshCatalog();
     await prefs.reload();
     _delivery = prefs.getString('qoout_adhan_delivery') ?? 'notification';
+    final audioRoute = prefs.getString('qoout_continuous_adhan_audio_route');
+    _continuousAudioRoute = audioRoute == 'alarm' ? 'alarm' : 'media';
     try {
       _availableVoices = await AdhanAudioService.getAvailableVoices();
     } catch (_) {
@@ -105,6 +138,7 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
             'azan_method_${prayer.key}', _methods[prayer.key]!);
     }
     if (mounted) setState(() => _loading = false);
+    unawaited(_ensureScheduleInBackground());
   }
 
   Future<bool> _ensureNotificationPermission() async {
@@ -181,59 +215,67 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
         _modes[prayer.key] =
             method == AdhanVoiceCatalog.systemNotification ? 'system' : 'adhan';
     });
+    // If another adhan is being previewed, immediately replace it with the
+    // newly chosen recording, starting at 00:00 without manual re-tapping.
+    if (_previewingPrayer != null) _requestPreview(prayer);
     unawaited(_savePrayer(prayer));
   }
 
-  Future<void> _preview(
-      ({String key, String ar, String en, IconData icon}) prayer) async {
-    // The currently playing prayer must always be tappable to stop preview,
-    // even while the global preview-busy flag is true.
-    if (_previewingPrayer == prayer.key) {
-      await _stopPreview();
-      return;
-    }
-    if (_previewBusy) return;
+  /// Serialises transitions and coalesces rapid selections: only the latest
+  /// requested adhan is heard. The native player releases the old recording
+  /// before opening the next one, and never reuses its playback position.
+  void _requestPreview(
+    ({String key, String ar, String en, IconData icon}) prayer, {
+    bool toggle = false,
+  }) {
+    final shouldStop = toggle && _previewingPrayer == prayer.key;
+    final voice = _methods[prayer.key] ?? AdhanVoiceCatalog.defaultVoice;
+    final request = ++_previewRequest;
     setState(() {
+      _previewingPrayer = shouldStop ? null : prayer.key;
       _previewBusy = true;
-      _previewingPrayer = prayer.key;
     });
-    try {
-      final method = _methods[prayer.key] ?? AdhanVoiceCatalog.defaultVoice;
-      if (method != AdhanVoiceCatalog.systemNotification &&
-          !_availableVoices.contains(method)) {
-        throw PlatformException(
+    _previewQueue = _previewQueue.catchError((Object _) {}).then((_) async {
+      if (!mounted || request != _previewRequest) return;
+      try {
+        if (shouldStop) {
+          await AdhanAudioService.stopPreview();
+        } else if (voice != AdhanVoiceCatalog.systemNotification &&
+            !_availableVoices.contains(voice)) {
+          // Do not leave the old voice playing if the newly selected file is
+          // missing from this APK.
+          await AdhanAudioService.stopPreview();
+          throw PlatformException(
             code: 'ADHAN_RESOURCE_MISSING',
-            message:
-                'ملف الصوت غير موجود داخل APK. تأكد من مجلد azan ثم أعد البناء.');
-      }
-      await AdhanAudioService.preview(voice: method, prayerAr: prayer.ar);
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _previewingPrayer = null;
-          _previewBusy = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            message: 'ملف الصوت غير موجود داخل APK. تأكد من مجلد azan ثم أعد البناء.',
+          );
+        } else {
+          await AdhanAudioService.preview(voice: voice, prayerAr: prayer.ar);
+        }
+      } catch (error) {
+        if (mounted && request == _previewRequest) {
+          setState(() => _previewingPrayer = null);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(isEnglish
-                ? 'Notification preview failed: $error'
-                : 'فشلت معاينة إشعار الأذان: $error')));
+                ? 'Adhan preview failed: $error'
+                : 'فشلت معاينة الأذان: $error'),
+          ));
+        }
+      } finally {
+        if (mounted && request == _previewRequest) {
+          setState(() => _previewBusy = false);
+        }
       }
-    }
+    });
   }
 
-  Future<void> _stopPreview() async {
-    try {
-      await AdhanAudioService.stopPreview();
-    } catch (_) {}
-    if (mounted)
-      setState(() {
-        _previewingPrayer = null;
-        _previewBusy = false;
-      });
+  void _preview(({String key, String ar, String en, IconData icon}) prayer) {
+    _requestPreview(prayer, toggle: true);
   }
 
   @override
   void dispose() {
+    ++_previewRequest;
     AdhanAudioService.setPreviewCompletedHandler(null);
     if (_previewingPrayer != null) unawaited(AdhanAudioService.stopPreview());
     super.dispose();
@@ -322,10 +364,9 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
                                     : tr('معاينة كإشعار',
                                         'Preview as notification'),
                                 child: IconButton.filledTonal(
-                                  onPressed: (_previewingPrayer == prayer.key ||
-                                          !_previewBusy)
-                                      ? () => _preview(prayer)
-                                      : null,
+                                  onPressed: _previewBusy
+                                      ? null
+                                      : () => _preview(prayer),
                                   style: IconButton.styleFrom(
                                     minimumSize: const Size(48, 48),
                                     fixedSize: const Size(48, 48),
@@ -389,10 +430,57 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
                       await (await QoootPrefs.instance())
                           .setString('qoout_adhan_delivery', value);
                     }),
-                const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                        'في وضع الصامت أو الاهتزاز يظهر إشعار الأذان دون صوت.')),
+                if (_delivery == 'persistent') ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tr('مسار صوت الأذان المستمر', 'Continuous adhan audio output'),
+                            style: const TextStyle(fontWeight: FontWeight.w800)),
+                          RadioGroup<String>(
+                            groupValue: _continuousAudioRoute,
+                            onChanged: (route) async {
+                              if (route != 'media' && route != 'alarm') return;
+                              setState(() => _continuousAudioRoute = route!);
+                              await (await QoootPrefs.instance()).setString(
+                                'qoout_continuous_adhan_audio_route', route!);
+                            },
+                            child: Column(children: [
+                              RadioListTile<String>(
+                                key: const ValueKey('adhan_output_media'),
+                                value: 'media',
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(tr('الميديا', 'Media')),
+                                subtitle: Text(tr('يتبع مستوى صوت الوسائط',
+                                  'Uses the media volume control')),
+                              ),
+                              RadioListTile<String>(
+                                key: const ValueKey('adhan_output_alarm'),
+                                value: 'alarm',
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(tr('المنبّه', 'Alarm')),
+                                subtitle: Text(tr('يتبع مستوى صوت المنبّهات',
+                                  'Uses the alarm volume control')),
+                              ),
+                            ]),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(tr(
+                      'التشغيل المستمر يعمل حتى في وضع الصامت أو الاهتزاز؛ ويتأثر بإعدادات عدم الإزعاج والصوت في الجهاز.',
+                      'Continuous playback can work on silent/vibrate; device volume and Do Not Disturb rules still apply.')),
+                  ),
+                ] else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(tr('في وضع الصامت أو الاهتزاز يظهر إشعار الأذان دون صوت.',
+                      'On silent or vibrate, the adhan notification appears without sound.'))),
                 ..._prayers.map(_buildPrayerCard),
                 Card(child: ListTile(leading: Icon(Icons.audio_file_outlined, color: appPalette.icon),
                   title: Text(tr('أصوات الأذان المضافة', 'My adhan sounds')),

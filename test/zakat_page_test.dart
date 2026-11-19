@@ -55,6 +55,16 @@ Future<void> currency(WidgetTester t, String code) async {
 }
 
 void main() {
+  testWidgets('SAR gold spot label uses grams, not an ambiguous abbreviation',
+      (t) async {
+    await show(t, ZakatMarketService(fetchJson: (u) async => zakatTestJson(u)));
+    await currency(t, 'SAR');
+    await t.scrollUntilVisible(field('gold_price'), 250,
+        scrollable: find.byType(Scrollable).first);
+    expect(t.widget<TextField>(field('gold_price')).decoration!.suffixText,
+        'SAR/جرام');
+    expect(t.takeException(), isNull);
+  });
   testWidgets(
       'gold and silver values recalculate immediately after manual price edits',
       (t) async {

@@ -73,12 +73,12 @@ class _HomeDateLabelState extends State<HomeDateLabel> {
       Expanded(child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(_arabicDate(_now), style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12)),
+          Text(homeAsciiDigits(_arabicDate(_now)), style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12)),
           const SizedBox(height: 4),
           Row(children: [
             Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .82), size: 14),
             const SizedBox(width: 5),
-            Flexible(child: Text(_hijriDate(_now), overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12))),
+            Flexible(child: Text(homeAsciiDigits(_hijriDate(_now)), overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12))),
           ]),
         ],
       )),
@@ -127,29 +127,26 @@ String _afterPrayerCycleStamp(SharedPreferences prefs, DateTime now) {
 String _dailyDhikrKey(DateTime date) => 'dhikr_daily_count_${_dateStamp(date)}';
 
 class DailyDhikrMetric extends StatelessWidget {
-  const DailyDhikrMetric({super.key});
+  final VoidCallback? onTap;
+  const DailyDhikrMetric({super.key, this.onTap});
 
   @override
   Widget build(BuildContext context) => Expanded(
-        child: ValueListenableBuilder<int>(
-          valueListenable: appDailyDhikrCount,
-          builder: (context, count, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr('أذكار اليوم'),
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: .72),
-                      fontSize: 11)),
-              const SizedBox(height: 5),
-              Text('$count / 30',
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14)),
-            ],
-          ),
-        ),
-      );
+    child: ValueListenableBuilder<int>(
+      valueListenable: appDailyDhikrCount,
+      builder: (context, count, _) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('أذكار اليوم', 'Today’s dhikr'),
+            style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+          const SizedBox(height: 3),
+          Text(isEnglish ? '${count.clamp(0, 30)} of 30' : '${count.clamp(0, 30)} من 30',
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+        ]),
+      ),
+    ),
+  );
 }
 
 class DailyDhikrProgress extends StatelessWidget {
@@ -162,7 +159,7 @@ class DailyDhikrProgress extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           child: LinearProgressIndicator(
             value: (count / 30).clamp(0.0, 1.0).toDouble(),
-            minHeight: 7,
+            minHeight: 6,
             backgroundColor: Colors.white.withValues(alpha: .2),
             color: const Color(0xFFE7D3AD),
           ),
@@ -203,8 +200,11 @@ class _PrayerSummaryMetricState extends State<PrayerSummaryMetric> {
     super.dispose();
   }
 
-  String _nextPrayerLabel(({double latitude, double longitude})? coordinates) {
-    if (coordinates == null) return isEnglish ? 'Not set' : 'غير محددة';
+  ({String prayer, String time, String remaining}) _nextPrayerSummary(
+      ({double latitude, double longitude})? coordinates) {
+    if (coordinates == null) return (
+      prayer: isEnglish ? 'Not set' : 'غير محددة', time: '', remaining: '',
+    );
 
     final coords = Coordinates(coordinates.latitude, coordinates.longitude);
     final params = CalculationMethod.egyptian.getParameters()..madhab = Madhab.shafi;
@@ -239,33 +239,81 @@ class _PrayerSummaryMetricState extends State<PrayerSummaryMetric> {
     final formattedHour = hour.toString().padLeft(2, '0');
     final minute = time.minute.toString().padLeft(2, '0');
     final period = isEnglish ? (time.hour < 12 ? 'AM' : 'PM') : (time.hour < 12 ? 'ص' : 'م');
-    return '${next.$1} · $formattedHour:$minute $period';
+    final remainingMinutes = (time.difference(_now).inSeconds / 60).ceil().clamp(1, 1440).toInt();
+    final hoursLeft = remainingMinutes ~/ 60;
+    final minutesLeft = remainingMinutes % 60;
+    final countdown = isEnglish
+        ? (hoursLeft == 0 ? 'In $remainingMinutes min' : 'In ${hoursLeft}h ${minutesLeft}m')
+        : (hoursLeft == 0
+            ? 'متبقي $remainingMinutes دقيقة'
+            : 'متبقي $hoursLeft س $minutesLeft د');
+    return (prayer: next.$1, time: '$formattedHour:$minute $period', remaining: countdown);
   }
 
   @override
   Widget build(BuildContext context) => Expanded(
-        child: AnimatedBuilder(
+    child: Align(
+      // Paint inside the real Row bounds instead of translating -40 px beyond
+      // them. This keeps the trailing AM/PM marker visible at large font sizes.
+      alignment: Alignment.centerLeft,
+      child: LayoutBuilder(builder: (context, limits) {
+        return AnimatedBuilder(
           animation: PrayerTimeAdjustments.offsets,
           builder: (context, _) => ValueListenableBuilder<({double latitude, double longitude})?>(
             valueListenable: appPrayerCoordinates,
-            builder: (context, coordinates, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(tr('الصلاة القادمة'),
-                    style: TextStyle(
-                        color: Colors.white.withValues(alpha: .72),
-                        fontSize: 11)),
-                const SizedBox(height: 5),
-                Text(_nextPrayerLabel(coordinates),
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14)),
-              ],
-            ),
+            builder: (context, coordinates, _) {
+              final summary = _nextPrayerSummary(coordinates);
+              final textScale = MediaQuery.textScalerOf(context).scale(1);
+              final largeText = textScale >= 1.4 || appFontScale.value >= 1.4;
+              // Leave a real 4px inset from the card edge; the apparent
+              // leftward shift comes from aligning to this edge instead of
+              // applying an unbounded Transform.translate.
+              return Padding(
+                padding: const EdgeInsets.only(left: 4, right: 1),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: isEnglish
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.end,
+                  children: [
+                    Text(tr('الصلاة القادمة', 'Next prayer'),
+                      maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+                    const SizedBox(height: 3),
+                    // Split the name and the clock for accessibility sizes:
+                    // never let the final صباحًا/مساءً marker be clipped.
+                    Text(homeAsciiDigits(largeText && summary.time.isNotEmpty
+                        ? summary.prayer
+                        : '${summary.prayer}${summary.time.isEmpty ? '' : ' · ${summary.time}'}'),
+                      maxLines: 2, softWrap: true, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white,
+                        fontWeight: FontWeight.bold, fontSize: 13)),
+                    if (largeText && summary.time.isNotEmpty)
+                      SizedBox(
+                        width: (limits.maxWidth - 5).clamp(1.0, double.infinity).toDouble(),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(homeAsciiDigits(summary.time),
+                            maxLines: 1,
+                            style: const TextStyle(color: Colors.white,
+                              fontWeight: FontWeight.bold, fontSize: 13)),
+                        ),
+                      ),
+                    if (summary.remaining.isNotEmpty)
+                      Text(homeAsciiDigits(summary.remaining),
+                        maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white.withValues(alpha: .9), fontSize: 11)),
+                  ],
+                ),
+              );
+            },
           ),
-        ),
-      );
+        );
+      }),
+    ),
+  );
+
 }
 
 class SectionHeading extends StatelessWidget {
@@ -285,13 +333,15 @@ class FeatureCard extends StatelessWidget {
   final bool showIconBackground;
   final double iconSize;
   final bool showShadow;
-  const FeatureCard({super.key, required this.icon, required this.title, required this.detail, required this.color, required this.onTap, this.horizontal = false, this.iconColor, this.iconBackgroundColor, this.showIconBackground = true, this.iconSize = 25, this.showShadow = true});
+  final bool compact;
+  final bool subtleHomeBorder;
+  const FeatureCard({super.key, required this.icon, required this.title, required this.detail, required this.color, required this.onTap, this.horizontal = false, this.iconColor, this.iconBackgroundColor, this.showIconBackground = true, this.iconSize = 25, this.showShadow = true, this.compact = false, this.subtleHomeBorder = false});
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final effectiveIconColor = iconColor ?? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF79C596)) : green);
     final iconBox = showIconBackground
-        ? Container(width: 48, height: 48, decoration: BoxDecoration(color: iconBackgroundColor ?? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263D30)) : color), borderRadius: BorderRadius.circular(15)), child: Icon(icon, color: appPalette.icon, size: iconSize))
+        ? Container(width: compact ? 40 : 48, height: compact ? 40 : 48, decoration: BoxDecoration(color: iconBackgroundColor ?? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263D30)) : color), borderRadius: BorderRadius.circular(15)), child: Icon(icon, color: appPalette.icon, size: iconSize))
         : Icon(icon, color: appPalette.icon, size: iconSize);
     final labels = Column(
       mainAxisSize: MainAxisSize.min,
@@ -301,21 +351,21 @@ class FeatureCard extends StatelessWidget {
         Text(title,
           maxLines: horizontal ? 2 : null,
           overflow: horizontal ? TextOverflow.ellipsis : TextOverflow.visible,
-          style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w900, fontSize: 15.5, height: 1.2)),
-        const SizedBox(height: 5),
+          style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w900, fontSize: compact ? 14 : 15.5, height: 1.2)),
+        SizedBox(height: compact ? 2 : 5),
         Text(detail,
           maxLines: horizontal ? 2 : null,
           overflow: horizontal ? TextOverflow.ellipsis : TextOverflow.visible,
-          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, height: 1.3)),
+          style: TextStyle(color: colors.onSurfaceVariant, fontSize: compact ? 11 : 12, height: 1.3)),
       ],
     );
     return InkWell(
       borderRadius: BorderRadius.circular(18), onTap: onTap,
       child: Container(
-        padding: EdgeInsets.all(horizontal ? 14 : 13),
-        decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(18), boxShadow: showShadow ? [BoxShadow(color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? .12 : .035), blurRadius: 12, offset: const Offset(0, 3))] : const []),
+        padding: EdgeInsets.all(compact ? 10 : (horizontal ? 14 : 13)),
+        decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(18), border: subtleHomeBorder ? Border.all(color: colors.outlineVariant.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? .16 : .24), width: 1.2) : null, boxShadow: showShadow ? [BoxShadow(color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? .12 : .035), blurRadius: 12, offset: const Offset(0, 3))] : const []),
         child: horizontal
-            ? Row(children: [iconBox, const SizedBox(width: 13), Expanded(child: labels)])
+            ? Row(children: [iconBox, SizedBox(width: compact ? 10 : 13), Expanded(child: labels)])
             : Align(
                 alignment: AlignmentDirectional.topStart,
                 child: Column(

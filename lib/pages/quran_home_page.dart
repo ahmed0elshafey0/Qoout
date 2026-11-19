@@ -8,10 +8,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qcf_quran/qcf_quran.dart';
+// Emitted by the locally patched QCF pager (see apply_qcf_performance_patch.ps1).
+// ignore: implementation_imports
+import 'package:qcf_quran/src/quran_pageview.dart' show QooutMushafScroll;
 
 import '../app_localizations.dart';
 import '../fast_page_route.dart';
@@ -27,11 +31,16 @@ import '../quran/audio/audio_engine.dart';
 import '../quran/audio/audio_models.dart';
 import '../quran/audio/audio_player_bar.dart';
 
+part 'quran_home_parts/settings_page.dart';
+part 'quran_home_parts/mushaf_widgets.dart';
+part 'quran_home_parts/index_and_search.dart';
+
 enum QuranReaderExit { home }
 
 const _quranLastPageKey = 'qoout_quran_last_page_v1';
 const _quranFavoritesKey = 'qoout_quran_favorite_verses_v1';
 const _quranThemeKey = 'qoout_quran_reader_theme_v1';
+const _quranVerticalScrollKey = 'qoout_quran_reader_vertical_v1';
 const _quranVerseBookmarksKey = 'qoout_quran_verse_bookmarks_v1';
 const MethodChannel _quranShareChannel = MethodChannel('com.qoout/share');
 const Color _quranBrandGold = Color(0xFFB59675);
@@ -191,7 +200,9 @@ class QuranReaderPage extends StatefulWidget {
 
 class _QuranReaderPageState extends State<QuranReaderPage>
     with WidgetsBindingObserver {
-  late final PageController _pageController;
+  late PageController _pageController;
+  bool _verticalScroll = false;
+  bool _controllerVertical = false;
   late int _currentPage;
   late final ValueNotifier<int> _currentPageListenable;
   late final ValueNotifier<double> _pageSliderValue;
@@ -229,7 +240,10 @@ class _QuranReaderPageState extends State<QuranReaderPage>
 
   void _onAudioChanged() {
     if (!mounted) return;
-    final verse = _audio.active && _audio.error == null ? _audio.current : null;
+    final verse = _audio.active && _audio.error == null &&
+            !_audio.mukhtasarWholeSurah
+        ? _audio.current
+        : null;
     if (verse == _lastAudioVerse) return;
     _lastAudioVerse = verse;
     setState(() => _cachedTheme = null);
@@ -265,9 +279,11 @@ class _QuranReaderPageState extends State<QuranReaderPage>
       keepPage: false,
     );
     _audio.addListener(_onAudioChanged);
-    _lastAudioVerse = _audio.active ? _audio.current : null;
+    _lastAudioVerse = _audio.active && !_audio.mukhtasarWholeSurah
+        ? _audio.current : null;
     unawaited(_audio.prepare());
     _loadReaderTheme();
+    _loadScrollDirection();
     _loadReaderCollections();
     // Give the Mushaf the full display area; the reader's own controls are
     // overlaid on demand. Restore the app's normal system UI when leaving.
@@ -293,6 +309,17 @@ class _QuranReaderPageState extends State<QuranReaderPage>
     }
     if (!mounted) return;
     setState(() => _readerTheme = normalizedTheme);
+  }
+
+  Future<void> _loadScrollDirection() async {
+    final prefs = await QoootPrefs.instance();
+    if (!mounted) return;
+    _applyScrollDirection(prefs.getBool(_quranVerticalScrollKey) ?? false);
+  }
+
+  void _applyScrollDirection(bool vertical) {
+    if (vertical == _verticalScroll || !mounted) return;
+    setState(() => _verticalScroll = vertical);
   }
 
   @override
@@ -740,6 +767,16 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                       Navigator.pop(sheetContext);
                       _revealAudio();
                       unawaited(_audio.start(AudioVerse(surah, ayah)));
+                    },
+                  ),
+                  _VerseMenuTile(
+                    icon: Icons.record_voice_over_outlined,
+                    iconColor: _readerChromeAccent,
+                    title: tr('المختصر الصوتي (السورة كاملة)', 'Audio Mukhtasar (full surah)'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _revealAudio();
+                      unawaited(_audio.startMukhtasar(AudioVerse(surah, ayah)));
                     },
                   ),
                   _VerseMenuTile(
@@ -1218,7 +1255,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
   }
 
   Future<void> _openSettingsPage() async {
-    final selected = await Navigator.push<String>(
+    await Navigator.push<void>(
       context,
       FastPageRoute(
         builder: (_) => QuranSettingsPage(
@@ -1229,13 +1266,15 @@ class _QuranReaderPageState extends State<QuranReaderPage>
           initialTheme: _readerTheme,
           pageTheme: _theme,
           isDark: _isDarkReaderTheme,
+          onThemeChanged: (value) {
+            if (mounted && value != _readerTheme) {
+              setState(() => _readerTheme = value);
+            }
+          },
+          onScrollChanged: _applyScrollDirection,
         ),
       ),
     );
-    if (selected == null || selected == _readerTheme) return;
-    final prefs = await QoootPrefs.instance();
-    await prefs.setString(_quranThemeKey, selected);
-    if (mounted) setState(() => _readerTheme = selected);
   }
 
   void _openSearchPage() {
@@ -1450,9 +1489,31 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                       color: pageBg,
                       child: ValueListenableBuilder<int>(
                         valueListenable: _currentPageListenable,
-                        builder: (context, page, _) => QuranPageViewport(
+                        builder: (context, page, _) {
+                          // Vertical browsing is portrait-only; landscape keeps
+                          // the horizontal pager with its scrolling page canvas.
+                          final vertical = _verticalScroll &&
+                              MediaQuery.orientationOf(context) ==
+                                  Orientation.portrait;
+                          QooutMushafScroll.axis =
+                              vertical ? Axis.vertical : Axis.horizontal;
+                          if (vertical != _controllerVertical) {
+                            // Changing axis recreates the PageView (ValueKey
+                            // below); give it a controller that starts on the
+                            // page currently being read.
+                            final old = _pageController;
+                            _pageController = PageController(
+                              initialPage: _currentPage - 1,
+                              keepPage: false,
+                            );
+                            _controllerVertical = vertical;
+                            WidgetsBinding.instance
+                                .addPostFrameCallback((_) => old.dispose());
+                          }
+                          return QuranPageViewport(
                           page: page,
                           child: PageviewQuran(
+                            key: ValueKey(vertical ? 'mushaf_v' : 'mushaf_h'),
                             physics: const QooutResponsivePagePhysics(),
                             controller: _pageController,
                             initialPageNumber: _currentPage,
@@ -1465,7 +1526,8 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                             onLongPress: _showVerseActions,
                             theme: _theme,
                           ),
-                        ),
+                        );
+                        },
                       ),
                     ),
                   ),
@@ -1574,9 +1636,14 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                                       ),
                                       onPressed: () => _scaffoldKey.currentState
                                           ?.openDrawer(),
-                                      icon: Icon(
-                                        Icons.menu_open_rounded,
-                                        color: _readerChromeAccent,
+                                      icon: SvgPicture.asset(
+                                        'assets/icons/quran_sidebar.svg',
+                                        width: 28,
+                                        height: 28,
+                                        colorFilter: ColorFilter.mode(
+                                          _readerChromeAccent,
+                                          BlendMode.srcIn,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1826,968 +1893,5 @@ class _QuranReaderPageState extends State<QuranReaderPage>
         ),
       ),
     );
-  }
-}
-
-class QuranSettingsPage extends StatefulWidget {
-  const QuranSettingsPage({
-    super.key,
-    this.onOpenSurah,
-    required this.initialTheme,
-    required this.pageTheme,
-    required this.isDark,
-  });
-
-  final ValueChanged<int>? onOpenSurah;
-  final String initialTheme;
-  final QcfThemeData pageTheme;
-  final bool isDark;
-
-  @override
-  State<QuranSettingsPage> createState() => _QuranSettingsPageState();
-}
-
-class _QuranSettingsPageState extends State<QuranSettingsPage> {
-  late String _selectedTheme = widget.initialTheme == 'sepia'
-      ? 'light'
-      : widget.initialTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    final pageBg = widget.pageTheme.pageBackgroundColor;
-    final textColor = widget.pageTheme.verseTextColor;
-    final accent = QuranReaderPalette(widget.isDark).accent;
-    final base = Theme.of(context);
-    final onAccent = widget.isDark ? const Color(0xFF242424) : Colors.white;
-    final baseScheme = base.colorScheme.copyWith(
-      brightness: widget.isDark ? Brightness.dark : Brightness.light,
-      primary: accent,
-      secondary: accent,
-      surface: pageBg,
-      onSurface: textColor,
-      onSurfaceVariant: textColor.withValues(alpha: .72),
-    );
-    final themed = base.copyWith(
-      brightness: widget.isDark ? Brightness.dark : Brightness.light,
-      scaffoldBackgroundColor: pageBg,
-      canvasColor: pageBg,
-      colorScheme: baseScheme,
-      textTheme: base.textTheme.apply(
-        bodyColor: textColor,
-        displayColor: textColor,
-      ),
-      cardTheme: CardThemeData(color: QuranReaderPalette(widget.isDark).card,
-        surfaceTintColor: Colors.transparent, elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-      listTileTheme: ListTileThemeData(iconColor: accent, textColor: textColor),
-      radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? accent
-              : textColor.withValues(alpha: .55),
-        ),
-      ),
-      appBarTheme: base.appBarTheme.copyWith(
-        backgroundColor: QuranReaderPalette(widget.isDark).toolbar,
-        foregroundColor: textColor,
-        iconTheme: IconThemeData(color: accent),
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-      ),
-    );
-
-    return Theme(
-      data: themed,
-      child: Scaffold(
-        backgroundColor: pageBg,
-        appBar: AppBar(title: Text(tr('إعدادات المصحف', 'Mushaf settings'))),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-          children: [
-            Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: widget.isDark ? .13 : .10),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: accent.withValues(alpha: .35)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.tune_rounded, color: accent, size: 23),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      tr('مظهر صفحات المصحف', 'Mushaf page appearance'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: textColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            RadioListTile<String>(
-              value: 'auto',
-              groupValue: _selectedTheme,
-              activeColor: accent,
-              title: Text(tr('تلقائي حسب مظهر التطبيق', 'Follow app theme')),
-              subtitle: Text(
-                tr(
-                  'يتغير تلقائيًا مع الوضع الفاتح والداكن',
-                  'Follows the app light and dark modes',
-                ),
-              ),
-              secondary: Icon(Icons.brightness_auto_rounded, color: accent),
-              onChanged: (value) => setState(() => _selectedTheme = value!),
-            ),
-            RadioListTile<String>(
-              value: 'light',
-              groupValue: _selectedTheme,
-              activeColor: accent,
-              title: Text(tr('فاتح', 'Light')),
-              secondary: Icon(Icons.light_mode_rounded, color: accent),
-              onChanged: (value) => setState(() => _selectedTheme = value!),
-            ),
-            RadioListTile<String>(
-              value: 'dark',
-              groupValue: _selectedTheme,
-              activeColor: accent,
-              title: Text(tr('داكن', 'Dark')),
-              secondary: Icon(Icons.dark_mode_rounded, color: accent),
-              onChanged: (value) => setState(() => _selectedTheme = value!),
-            ),
-            const SizedBox(height: 16),
-            Card(child: ListTile(
-              leading: Icon(Icons.menu_book_outlined, color: accent),
-              title: Text(tr('التلاوات المحملة', 'Downloaded recitations')),
-              subtitle: Text(tr('إدارة السور المحملة حسب القارئ', 'Manage downloaded surahs by reciter')),
-              trailing: Icon(Icons.chevron_left_rounded, color: accent),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => QuranAudioDownloadsPage(
-                    onOpenSurah: widget.onOpenSurah,
-                    palette: QuranReaderPalette(widget.isDark),
-                  ),
-                ),
-              ),
-            )),
-            Card(child: ListTile(
-              key: const ValueKey('quran_tafsir_downloads'),
-              leading: Icon(Icons.download_for_offline_outlined, color: accent),
-              title: Text(tr('تحميل التفاسير', 'Download tafsirs')),
-              subtitle: Text(
-                tr(
-                  'إدارة التحميل والعرض والترتيب دون إنترنت',
-                  'Manage offline downloads, visibility and order',
-                ),
-              ),
-              trailing: Icon(Icons.chevron_left_rounded, color: accent),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => TafsirDownloadsPage(
-                    palette: QuranReaderPalette(widget.isDark),
-                  ),
-                ),
-              ),
-            )),
-            const SizedBox(height: 22),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: onAccent,
-              ),
-              onPressed: () => Navigator.pop(context, _selectedTheme),
-              icon: const Icon(Icons.check_rounded),
-              label: Text(tr('حفظ الإعدادات', 'Save settings')),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _VerseMenuTile extends StatelessWidget {
-  const _VerseMenuTile({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    this.subtitle,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String? subtitle;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textColor = Theme.of(context).colorScheme.onSurface;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Material(
-        color: Theme.of(context).colorScheme.surface.withValues(alpha: .82),
-        borderRadius: BorderRadius.circular(17),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(17),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
-            child: Row(
-              children: [
-                Icon(icon, color: iconColor, size: 23),
-                const SizedBox(width: 15),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: textColor,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          subtitle!,
-                          style: TextStyle(
-                            color: textColor.withValues(alpha: .55),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (onTap != null)
-                  Icon(
-                    Icons.chevron_left_rounded,
-                    color: textColor.withValues(alpha: .42),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MushafSurahHeader extends StatelessWidget {
-  const _MushafSurahHeader({required this.surahNumber, required this.dark, this.renderWidth});
-  final double? renderWidth;
-  final bool dark;
-
-  final int surahNumber;
-
-  @override
-  Widget build(BuildContext context) {
-    final isPortrait =
-        MediaQuery.of(context).orientation == Orientation.portrait;
-    final screen = MediaQuery.sizeOf(context);
-    final width = renderWidth ?? (isPortrait
-        ? (getScreenType(context) == ScreenType.large ? 250.0 : 372.0)
-        : screen.width * .8);
-    return Container(
-      width: double.infinity,
-      alignment: Alignment.center,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          SizedBox(
-            width: width,
-            height: width * 208 / 2000,
-            child: QuranFrameImage(name: 'mainframe.png', dark: dark),
-          ),
-          RichText(
-            textAlign: TextAlign.center,
-            text: TextSpan(
-              text: 'surah${surahNumber.toString().padLeft(3, '0')}',
-              style: TextStyle(
-                fontFamily: SurahFontHelper.fontFamily,
-                package: 'qcf_quran',
-                fontSize: renderWidth != null ? width * 29 / 372 : isPortrait
-                    ? (getScreenType(context) == ScreenType.large ? 16 : 29)
-                    : screen.width * .05,
-                color: dark ? Colors.white : Colors.black,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QuranVerseShareCard extends StatelessWidget {
-  const _QuranVerseShareCard({
-    required this.appFontFamily,
-    required this.surah,
-    required this.ayah,
-    required this.pageTheme,
-    required this.isDark,
-  });
-
-  final String appFontFamily;
-  final int surah;
-  final int ayah;
-  final QcfThemeData pageTheme;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    final page = getPageNumber(surah, ayah);
-    final fontFamily = 'QCF_P${page.toString().padLeft(3, '0')}';
-    final verseText = getVerseQCF(surah, ayah, verseEndSymbol: false)
-        .replaceAll(RegExp(r'[\r\n]+'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
-    final verseNumber = getVerseNumberQCF(surah, ayah);
-    // Match the page's QCF font size; do not shrink a long ayah to force it
-    // into one line. The verse should wrap naturally just as it does in the
-    // Mushaf, while preserving its original page-specific font.
-    final fontSize = getFontSize(page, context);
-    final ink = isDark ? Colors.white : pageTheme.verseTextColor;
-    final accent = pageTheme.verseNumberColor;
-    final background = pageTheme.pageBackgroundColor;
-    const cardWidth = 520.0;
-
-    final verseStyle = TextStyle(
-      color: ink,
-      fontFamily: fontFamily,
-      package: 'qcf_quran',
-      fontSize: fontSize,
-      height: 1.75,
-    );
-
-    return Container(
-      width: cardWidth,
-      padding: const EdgeInsets.fromLTRB(30, 26, 30, 22),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: accent.withValues(alpha: .72), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: .15),
-            blurRadius: 22,
-            offset: const Offset(0, 9),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _MushafSurahHeader(surahNumber: surah, dark: isDark, renderWidth: cardWidth - 60),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: Text.rich(
-              TextSpan(
-                style: verseStyle,
-                children: [
-                  TextSpan(text: verseText),
-                  TextSpan(
-                    text: verseNumber,
-                    style: TextStyle(
-                      color: accent,
-                      backgroundColor: Colors.transparent,
-                    ),
-                  ),
-                ],
-              ),
-              textDirection: TextDirection.rtl,
-              textAlign: TextAlign.center,
-              softWrap: true,
-              maxLines: null,
-            ),
-          ),
-          const SizedBox(height: 24),
-          Divider(color: accent.withValues(alpha: .55), height: 1),
-          const SizedBox(height: 15),
-          Text(
-            tr('تطبيق قُوت', 'Qoout App'),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: accent,
-              fontFamily: appFontFamily,
-              fontFamilyFallback: const ['NotoSansArabic'],
-              fontSize: 19,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MushafPageNumberBadge extends StatelessWidget {
-  const _MushafPageNumberBadge({required this.page, required this.dark});
-  final int page;
-  final bool dark;
-  static const scale = .70 * 1.20;
-
-  @override
-  Widget build(BuildContext context) {
-    final marker = quranHizbMarkersByPage[page];
-    final textColor = QuranReaderPalette(dark).metadataText;
-    final width = (marker == null ? 102 : 172) * scale;
-    final height = 29 * scale;
-    final frame = QuranFrameImage(
-      name: marker == null ? 'mainpagenum_no.png' : 'mainpagenum.png',
-      dark: dark,
-    );
-    final party = marker == null
-        ? ''
-        : tr(
-            '${marker.fraction.isEmpty ? '' : '${marker.fraction} '}الحزب ${quranIndicDigits(marker.hizb)}',
-            '${const ['', '1/4 ', '1/2 ', '3/4 '][marker.quarter]}Hizb ${marker.hizb}',
-          );
-
-    Widget cell(
-      String key,
-      Rect bounds,
-      String text,
-      double fontSize,
-      TextDirection direction,
-    ) => Positioned(
-      left: bounds.left * width,
-      top: bounds.top * height,
-      width: bounds.width * width,
-      height: bounds.height * height,
-      child: Center(
-        key: ValueKey(key),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 2 * scale),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.center,
-            child: Text(
-              text,
-              maxLines: 1,
-              textAlign: TextAlign.center,
-              textDirection: direction,
-              textHeightBehavior: const TextHeightBehavior(
-                applyHeightToFirstAscent: false,
-                applyHeightToLastDescent: false,
-              ),
-              style: quranMetadataStyle.copyWith(
-                color: textColor,
-                fontSize: fontSize,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return SizedBox(
-      width: width,
-      height: height,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: marker == null
-                ? frame
-                : Transform.flip(flipX: true, child: frame),
-          ),
-          // Use the inner panel bounds of the original PNG, excluding ornament.
-          // In the mirrored 664x113 frame, page is the small panel on the left.
-          if (marker == null)
-            cell(
-              'quran_page_number_cell',
-              const Rect.fromLTRB(49 / 397, 9 / 115, 349 / 397, 104 / 115),
-              quranIndicDigits(page),
-              15,
-              TextDirection.ltr,
-            )
-          else ...[
-            cell(
-              'quran_page_number_cell',
-              const Rect.fromLTRB(48 / 664, 9 / 113, 230 / 664, 104 / 113),
-              quranIndicDigits(page),
-              15,
-              TextDirection.ltr,
-            ),
-            cell(
-              'quran_hizb_cell',
-              const Rect.fromLTRB(240 / 664, 9 / 113, 614 / 664, 104 / 113),
-              party,
-              15,
-              isEnglish ? TextDirection.ltr : TextDirection.rtl,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _VerseActionButton extends StatelessWidget {
-  const _VerseActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    onPressed: onTap,
-    icon: Icon(icon, size: 18),
-    label: Text(label, style: const TextStyle(fontSize: 11)),
-  );
-}
-
-class QuranSurahIndexPage extends StatefulWidget {
-  const QuranSurahIndexPage({super.key, required this.onSelect});
-  final ValueChanged<int> onSelect;
-
-  @override
-  State<QuranSurahIndexPage> createState() => _QuranSurahIndexPageState();
-}
-
-class _QuranSurahIndexPageState extends State<QuranSurahIndexPage> {
-  final _searchController = TextEditingController();
-  String _filter = '';
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final surahs = List<int>.generate(114, (index) => index + 1).where((
-      number,
-    ) {
-      if (_filter.isEmpty) return true;
-      return getSurahNameArabic(
-            number,
-          ).toLowerCase().contains(_filter.toLowerCase()) ||
-          getSurahNameEnglish(
-            number,
-          ).toLowerCase().contains(_filter.toLowerCase()) ||
-          number.toString() == _filter;
-    }).toList();
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('فهرس السور', 'Surah index'))),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-            child: TextField(
-              controller: _searchController,
-              onChanged: (value) => setState(() => _filter = value.trim()),
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search_rounded),
-                hintText: tr('ابحث عن سورة...', 'Search surah...'),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                isDense: true,
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView.separated(
-              itemCount: surahs.length,
-              separatorBuilder: (_, __) => const Divider(height: 1, indent: 70),
-              itemBuilder: (context, index) {
-                final number = surahs[index];
-                final page = getPageNumber(number, 1);
-                final place = getPlaceOfRevelation(number);
-                return ListTile(
-                  leading: _SurahNumberBadge(number: number),
-                  title: Text(
-                    _surahName(number),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  subtitle: Text(
-                    '${getVerseCount(number)} ${tr('آية', 'verses')} · ${isEnglish ? place : (place.toLowerCase().contains('mad') ? 'مدنية' : 'مكية')}',
-                  ),
-                  trailing: Text(
-                    '${tr('ص', 'P.')} $page',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 12,
-                    ),
-                  ),
-                  onTap: () => widget.onSelect(page),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class QuranJuzIndexPage extends StatelessWidget {
-  const QuranJuzIndexPage({super.key, required this.onSelect});
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('فهرس الأجزاء', 'Juz index'))),
-    body: ListView.separated(
-      itemCount: 30,
-      separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
-      itemBuilder: (context, index) {
-        final start = _juzStarts[index];
-        final page = getPageNumber(start.$1, start.$2);
-        return ListTile(
-          leading: _SurahNumberBadge(number: index + 1),
-          title: Text(
-            '${tr('الجزء', 'Juz')} ${index + 1}',
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          subtitle: Text(
-            '${_surahName(start.$1)} · ${tr('الآية', 'Ayah')} ${start.$2}',
-          ),
-          trailing: Text('${tr('ص', 'P.')} $page'),
-          onTap: () => onSelect(page),
-        );
-      },
-    ),
-  );
-}
-
-class QuranSurahPickerSheet extends StatelessWidget {
-  const QuranSurahPickerSheet({super.key});
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SizedBox(
-      height: MediaQuery.of(context).size.height * .7,
-      child: ListView.builder(
-        itemCount: 114,
-        itemBuilder: (context, index) {
-          final surah = index + 1;
-          return ListTile(
-            leading: _SurahNumberBadge(number: surah),
-            title: Text(_surahName(surah)),
-            subtitle: Text('${getVerseCount(surah)} ${tr('آية', 'verses')}'),
-            onTap: () => Navigator.pop(context, surah),
-          );
-        },
-      ),
-    ),
-  );
-}
-
-class QuranJuzPickerSheet extends StatelessWidget {
-  const QuranJuzPickerSheet({super.key});
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SizedBox(
-      height: MediaQuery.of(context).size.height * .65,
-      child: ListView.builder(
-        itemCount: 30,
-        itemBuilder: (context, index) {
-          final start = _juzStarts[index];
-          return ListTile(
-            leading: _SurahNumberBadge(number: index + 1),
-            title: Text('${tr('الجزء', 'Juz')} ${index + 1}'),
-            subtitle: Text(_surahName(start.$1)),
-            onTap: () => Navigator.pop(context, index + 1),
-          );
-        },
-      ),
-    ),
-  );
-}
-
-class QuranSearchPage extends StatefulWidget {
-  const QuranSearchPage({
-    super.key,
-    required this.onOpenVerse,
-    required this.theme,
-  });
-  final void Function(int surah, int ayah) onOpenVerse;
-  final QcfThemeData theme;
-
-  @override
-  State<QuranSearchPage> createState() => _QuranSearchPageState();
-}
-
-class _QuranSearchPageState extends State<QuranSearchPage> {
-  final _controller = TextEditingController();
-  List<(int surah, int ayah)> _results = const [];
-  bool _searched = false;
-  bool _searching = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _search() async {
-    final query = _controller.text.trim();
-    if (query.isEmpty) return;
-    setState(() {
-      _searching = true;
-      _searched = true;
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    try {
-      // qcf_quran.normalise removes tashkeel and unifies hamza/alif forms.
-      final response = searchWords(normalise(query));
-      final items = (response['result'] as List? ?? const [])
-          .whereType<Map>()
-          .map(
-            (item) => (
-              (item['suraNumber'] as num).toInt(),
-              (item['verseNumber'] as num).toInt(),
-            ),
-          )
-          .toList();
-      if (mounted) setState(() => _results = items);
-    } catch (error) {
-      debugPrint('Quran search failed: $error');
-      if (mounted) setState(() => _results = const []);
-    } finally {
-      if (mounted) setState(() => _searching = false);
-    }
-  }
-
-  Widget _qcfResultText(BuildContext context, int surah, int ayah) {
-    final page = getPageNumber(surah, ayah);
-    final family = 'QCF_P${page.toString().padLeft(3, '0')}';
-    final full = getVerseQCF(surah, ayah, verseEndSymbol: true);
-    final text = getVerseQCF(surah, ayah, verseEndSymbol: false);
-    final hasTrailingNewline = full.endsWith('\n');
-    final fontSize = (getFontSize(page, context) * .82)
-        .clamp(17.0, 30.0)
-        .toDouble();
-    return Text.rich(
-      TextSpan(
-        style: TextStyle(
-          color: widget.theme.verseTextColor,
-          fontFamily: family,
-          package: 'qcf_quran',
-          fontSize: fontSize,
-          height: 1.8,
-        ),
-        children: [
-          TextSpan(text: text),
-          TextSpan(
-            text: getVerseNumberQCF(surah, ayah),
-            style: TextStyle(
-              fontFamily: family,
-              package: 'qcf_quran',
-              color: widget.theme.verseNumberColor,
-              backgroundColor: Colors.transparent,
-            ),
-          ),
-          if (hasTrailingNewline) const TextSpan(text: '\n'),
-        ],
-      ),
-      locale: const Locale('ar'),
-      textDirection: TextDirection.rtl,
-      textAlign: TextAlign.right,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pageBg = widget.theme.pageBackgroundColor;
-    final textColor = widget.theme.verseTextColor;
-    final palette = QuranReaderPalette(pageBg == const Color(0xFF19191B));
-    final accent = palette.accent;
-    return Theme(
-      data: Theme.of(context).copyWith(
-        scaffoldBackgroundColor: pageBg,
-        appBarTheme: Theme.of(context).appBarTheme.copyWith(
-          backgroundColor: palette.toolbar,
-          surfaceTintColor: Colors.transparent,
-          foregroundColor: textColor,
-          iconTheme: IconThemeData(color: accent),
-          elevation: 0,
-        ),
-        textSelectionTheme: TextSelectionThemeData(cursorColor: accent,
-          selectionColor: accent.withValues(alpha: .25), selectionHandleColor: accent),
-        colorScheme: Theme.of(context).colorScheme.copyWith(
-          primary: accent,
-          surface: pageBg,
-          onSurface: textColor,
-        ),
-      ),
-      child: Scaffold(
-        backgroundColor: pageBg,
-        appBar: AppBar(title: Text(tr('البحث في القرآن', 'Search the Quran'))),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextField(
-                cursorColor: accent,
-                controller: _controller,
-                textDirection: TextDirection.rtl,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _search(),
-                style: TextStyle(color: textColor),
-                decoration: InputDecoration(
-                  hintText: tr(
-                    'اكتب كلمة أو جزءًا من آية...',
-                    'Enter a word or phrase...',
-                  ),
-                  hintStyle: TextStyle(color: textColor.withValues(alpha: .55)),
-                  prefixIcon: Icon(Icons.search_rounded, color: accent),
-                  suffixIcon: IconButton(
-                    icon: Icon(Icons.arrow_forward_rounded, color: accent),
-                    onPressed: _search,
-                  ),
-                  filled: true,
-                  fillColor: pageBg.withValues(alpha: .92),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(15),
-                    borderSide: BorderSide(
-                      color: accent.withValues(alpha: .35),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (_searching)
-              LinearProgressIndicator(
-                minHeight: 2,
-                color: accent,
-                backgroundColor: pageBg,
-              ),
-            Expanded(
-              child: !_searched
-                  ? Center(
-                      child: Text(
-                        tr(
-                          'ابحث عن كلمة في آيات القرآن الكريم',
-                          'Search for a word in the Quran',
-                        ),
-                        style: TextStyle(
-                          color: textColor.withValues(alpha: .7),
-                        ),
-                      ),
-                    )
-                  : _results.isEmpty
-                  ? Center(
-                      child: Text(
-                        tr('لا توجد نتائج مطابقة', 'No matching verses found'),
-                        style: TextStyle(
-                          color: textColor.withValues(alpha: .7),
-                        ),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 22),
-                      itemCount: _results.length,
-                      separatorBuilder: (_, __) => Divider(
-                        height: 1,
-                        color: accent.withValues(alpha: .25),
-                      ),
-                      itemBuilder: (context, index) {
-                        final result = _results[index];
-                        return InkWell(
-                          onTap: () => widget.onOpenVerse(result.$1, result.$2),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 16,
-                              horizontal: 4,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _qcfResultText(context, result.$1, result.$2),
-                                const SizedBox(height: 9),
-                                Text(
-                                  '${_surahName(result.$1)} · ${tr('الآية', 'Ayah')} ${result.$2} · ${tr('صفحة', 'Page')} ${getPageNumber(result.$1, result.$2)}',
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(
-                                    color: accent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SurahNumberBadge extends StatelessWidget {
-  const _SurahNumberBadge({required this.number});
-  final int number;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.primary;
-    return Container(
-      width: 42,
-      height: 42,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: .09),
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: color.withValues(alpha: .2)),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        '$number',
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w900,
-          fontSize: 13,
-        ),
-      ),
-    );
-  }
-}
-
-
-class _MushafPageSliderThumb extends SliderComponentShape {
-  const _MushafPageSliderThumb();
-  @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(48, 24);
-  @override
-  void paint(PaintingContext context, Offset center, {
-    required Animation<double> activationAnimation,
-    required Animation<double> enableAnimation,
-    required bool isDiscrete,
-    required TextPainter labelPainter,
-    required RenderBox parentBox,
-    required SliderThemeData sliderTheme,
-    required TextDirection textDirection,
-    required double value,
-    required double textScaleFactor,
-    required Size sizeWithOverflow,
-  }) {
-    final rect = RRect.fromRectAndRadius(Rect.fromCenter(center: center, width: 48, height: 24), const Radius.circular(12));
-    context.canvas.drawRRect(rect, Paint()..color = sliderTheme.thumbColor ?? Colors.teal);
   }
 }

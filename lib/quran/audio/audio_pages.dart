@@ -17,8 +17,9 @@ String reciterSearchKey(String value) => value
     .replaceAll(RegExp('[أإآٱ]'), 'ا').replaceAll('ى', 'ي').toLowerCase();
 
 class QuranRecitersPage extends StatelessWidget {
-  const QuranRecitersPage({super.key, required this.palette});
+  const QuranRecitersPage({super.key, required this.palette, required this.pageStart});
   final QuranReaderPalette palette;
+  final AudioVerse pageStart;
   @override
   Widget build(BuildContext context) => TafsirTheme(
     palette: palette,
@@ -27,6 +28,24 @@ class QuranRecitersPage extends StatelessWidget {
       body: AnimatedBuilder(
         animation: QuranAudioController.instance,
         builder: (context, _) => ListView(children: [
+          ListTile(
+            key: const ValueKey('tafsir_audio_entry'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            title: Text(tr('المختصر الصوتي', 'Audio Mukhtasar'),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(tr('صابر عبد الحكم وعبد الله الأسمري',
+                  'Sabir Abd Al-Hakam and Abdullah Al-Asmari')),
+            ),
+            onTap: () {
+              final controller = QuranAudioController.instance;
+              final verse = controller.current ?? pageStart;
+              Navigator.pop(context);
+              controller.startMukhtasar(verse);
+            },
+          ),
+          const Divider(height: 1),
           Padding(padding: const EdgeInsets.all(20), child: Text(tr('القراء المشهورون', 'Popular reciters'))),
           for (final id in popularQuranReciterIds)
             _reciterTile(context, quranReciterById(id), palette),
@@ -145,6 +164,7 @@ class _QuranRecitationSettingsPageState
   final c = QuranAudioController.instance;
   late AudioVerse start, end;
   late bool repeatRange, repeatAyah, follow;
+  late int repeatCount;
   @override
   void initState() {
     super.initState();
@@ -155,6 +175,7 @@ class _QuranRecitationSettingsPageState
     end = range.end;
     repeatRange = c.repeatRange;
     repeatAyah = c.repeatAyah;
+    repeatCount = c.repeatAyahCount;
     follow = c.followVerse;
   }
 
@@ -198,18 +219,26 @@ class _QuranRecitationSettingsPageState
           body: ListView(
             padding: const EdgeInsets.only(bottom: 24),
             children: [
+              if (c.mukhtasarWholeSurah)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(tr(
+                    'المختصر الصوتي بصوت صابر عبد الحكم وعبد الله الأسمري: يتم تحميل السورة كاملة أول مرة فقط، وبعدها تُشغَّل من الجهاز دون إنترنت. يبدأ من أول السورة بدون تتبع للآيات، ويمكن التقديم أو الرجوع ١٥ ثانية.',
+                    'Sabir and Al-Asmari audio tafsir: the full surah downloads once, then plays offline from your device. It starts at the beginning without ayah tracking. You can seek ±15 seconds.',
+                  )),
+                ),
               _heading(tr('نطاق التلاوة', 'Recitation range')),
               ListTile(
                 title: Text(tr('من', 'From')),
                 subtitle: Text(audioVerseLabel(start)),
                 trailing: const Icon(Icons.chevron_left),
-                onTap: () => _choose(true),
+                onTap: c.mukhtasarWholeSurah ? null : () => _choose(true),
               ),
               ListTile(
                 title: Text(tr('إلى', 'To')),
                 subtitle: Text(audioVerseLabel(end)),
                 trailing: const Icon(Icons.chevron_left),
-                onTap: () => _choose(false),
+                onTap: c.mukhtasarWholeSurah ? null : () => _choose(false),
               ),
               if (start.compareTo(end) > 0)
                 Padding(
@@ -237,15 +266,26 @@ class _QuranRecitationSettingsPageState
               ),
               SwitchListTile(
                 title: Text(tr('تكرار الآية', 'Repeat each ayah')),
-                subtitle: Text(
-                  tr(
-                    'كل آية ٣ مرات، ثم الانتقال للآية التالية',
-                    'Each ayah 3 times, then continue',
+                subtitle: Text(tr(
+                  'كرر كل آية من ٢ إلى ١٠ مرات قبل الانتقال للآية التالية',
+                  'Repeat each ayah 2 to 10 times before continuing',
+                )),
+                value: repeatAyah,
+                onChanged: c.mukhtasarWholeSurah
+                    ? null : (v) => setState(() => repeatAyah = v),
+              ),
+              if (repeatAyah && !c.mukhtasarWholeSurah)
+                ListTile(
+                  title: Text(tr('عدد مرات تكرار الآية', 'Ayah repetition count')),
+                  trailing: DropdownButton<int>(
+                    value: repeatCount,
+                    items: [for (var n = 2; n <= 10; n++)
+                      DropdownMenuItem(value: n, child: Text('$n'))],
+                    onChanged: (n) {
+                      if (n != null) setState(() => repeatCount = n);
+                    },
                   ),
                 ),
-                value: repeatAyah,
-                onChanged: (v) => setState(() => repeatAyah = v),
-              ),
               _heading(tr('المصحف', 'Mushaf')),
               AnimatedBuilder(
                   animation: c,
@@ -264,13 +304,16 @@ class _QuranRecitationSettingsPageState
                   tr('متابعة الآية أثناء التلاوة', 'Follow the recited ayah'),
                 ),
                 value: follow,
-                onChanged: (v) => setState(() => follow = v),
+                onChanged: c.mukhtasarWholeSurah
+                    ? null : (v) => setState(() => follow = v),
               ),
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: FilledButton.icon(
                   icon: const Icon(Icons.play_arrow),
-                  label: Text(tr('تشغيل النطاق', 'Play range')),
+                  label: Text(c.mukhtasarWholeSurah
+                      ? tr('حفظ الإعدادات', 'Save settings')
+                      : tr('تشغيل النطاق', 'Play range')),
                   onPressed: start.compareTo(end) > 0
                       ? null
                       : () {
@@ -279,6 +322,7 @@ class _QuranRecitationSettingsPageState
                             selection: AudioRange(start, end),
                             repeatRange: repeatRange,
                             repeatAyah: repeatAyah,
+                            repeatAyahCount: repeatCount,
                             followVerse: follow,
                           );
                         },

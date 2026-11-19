@@ -24,19 +24,28 @@ internal object AdhanNotificationController {
     private const val KEY_ACTIVE_ID = "active_id"
     private const val PREVIEW_ID = 731205
     private const val TAG = "QooutAdhanPlayback"
+    // The service starts asynchronously; remember a queued preview so a
+    // rapid tap on Stop still cancels it before playback can begin.
+    @Volatile private var previewQueued = false
 
     @Volatile
     var previewCompletedCallback: (() -> Unit)? = null
         set(value) {
             field = value
-            AdhanPlaybackService.previewCompletedCallback = value
+            AdhanPlaybackService.previewCompletedCallback = {
+                previewQueued = false
+                value?.invoke()
+            }
         }
 
     @Volatile
     var previewFailedCallback: ((String) -> Unit)? = null
         set(value) {
             field = value
-            AdhanPlaybackService.previewFailedCallback = value
+            AdhanPlaybackService.previewFailedCallback = { error ->
+                previewQueued = false
+                value?.invoke(error)
+            }
         }
 
     fun isAdhanActive(context: Context): Boolean = AdhanPlaybackService.isActive(context)
@@ -47,17 +56,30 @@ internal object AdhanNotificationController {
             return
         }
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-        if (audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) {
+        val preferences =
+            context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val delivery = preferences.getString("flutter.qoout_adhan_delivery", "notification")
+        // Continuous (media) mode plays on the media stream, so it keeps playing on
+        // silent/vibrate. Long-notification mode still honours the ringer.
+        val ignoreRinger =
+            delivery == "persistent" && voice != AdhanRawResources.SYSTEM_NOTIFICATION
+        val audioRoute = if (ignoreRinger)
+            preferences.getString("flutter.qoout_continuous_adhan_audio_route", AdhanPlaybackService.ROUTE_MEDIA)
+        else AdhanPlaybackService.ROUTE_MEDIA
+        if (!ignoreRinger &&
+            audio.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL) {
             showSilentNotification(context, notificationId, prayer)
             return
         }
-        val preferences =
-            context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         try {
-            if (
-                preferences.getString("flutter.qoout_adhan_delivery", "notification") ==
-                    "notification" || voice == AdhanRawResources.SYSTEM_NOTIFICATION
-            ) {
+            val usesSystemSound = voice == AdhanRawResources.SYSTEM_NOTIFICATION
+            val requestsNotification = delivery == "notification"
+            // Overnight notification-channel MP3 playback is vendor dependent.
+            // At Fajr, prefer the wake-locked foreground player even if the
+            // global preference is "long notification". Explicit system sounds
+            // and silent/Do-not-disturb policies remain respected.
+            val reliableFajr = prayer == "الفجر" && !usesSystemSound
+            if (usesSystemSound || (requestsNotification && !reliableFajr)) {
                 showLongNotification(context, notificationId, normalizeVoice(voice), prayer)
                 return
             }
@@ -68,6 +90,8 @@ internal object AdhanNotificationController {
                 voice = normalized,
                 prayer = prayer,
                 preview = false,
+                ignoreRinger = ignoreRinger,
+                audioRoute = audioRoute ?: AdhanPlaybackService.ROUTE_MEDIA,
             )
         } catch (error: Exception) {
             Log.e(TAG, "Could not start scheduled adhan foreground service", error)
@@ -87,14 +111,16 @@ internal object AdhanNotificationController {
         missed: Boolean = false,
     ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "qoout_adhan_silent_v1"
+        val channelId = "qoout_adhan_silent_priority_v2"
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
+            val old = manager.getNotificationChannel("qoout_adhan_silent_v1")
             manager.createNotificationChannel(
                 android.app
                     .NotificationChannel(
                         channelId,
                         "أذان دون صوت",
-                        NotificationManager.IMPORTANCE_DEFAULT,
+                        if (old?.importance == NotificationManager.IMPORTANCE_NONE)
+                            NotificationManager.IMPORTANCE_NONE else NotificationManager.IMPORTANCE_HIGH,
                     )
                     .apply {
                         setSound(null, null)
@@ -108,9 +134,11 @@ internal object AdhanNotificationController {
                 .setSmallIcon(R.drawable.ic_stat_qoout)
                 .setContentTitle(if (missed) "فاتك أذان $prayer" else "حان وقت أذان $prayer")
                 .setContentText(message)
-                .setCategory(android.app.Notification.CATEGORY_REMINDER)
+                .setCategory(android.app.Notification.CATEGORY_ALARM)
+                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
+                .setTimeoutAfter(20 * 60_000L)
                 .setSilent(true)
                 .setOnlyAlertOnce(true)
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
@@ -132,9 +160,19 @@ internal object AdhanNotificationController {
         }
     }
 
-    private fun showLongNotification(context: Context, id: Int, voice: String, prayer: String) {
+    private const val BLOCKED_MESSAGE =
+        "إشعار الأذان الصوتي مقفول من إعدادات الأندرويد؛ فعّل قناة الأذان لقُوت"
+
+    /** Returns false when Android blocks the channel; never fails silently. */
+    private fun showLongNotification(
+        context: Context,
+        id: Int,
+        voice: String,
+        prayer: String,
+        forPreview: Boolean = false,
+    ): Boolean {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "qoout_adhan_long_v3_$voice"
+        val channelId = "qoout_adhan_long_v5_$voice"
         val resource = AdhanRawResources.resourceId(voice)
         val sound =
             if (voice == AdhanRawResources.SYSTEM_NOTIFICATION)
@@ -151,13 +189,9 @@ internal object AdhanNotificationController {
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channelId) == null) {
-            val old =
-                manager.getNotificationChannel("qoout_adhan_long_v2_$voice")
-                    ?: manager.getNotificationChannel("qoout_adhan_long_v1_$voice")
-            val importance =
-                if (old?.importance == NotificationManager.IMPORTANCE_NONE)
-                    NotificationManager.IMPORTANCE_NONE
-                else NotificationManager.IMPORTANCE_HIGH
+            // Always IMPORTANCE_HIGH. A legacy channel the user had switched off must not
+            // leak into this one, otherwise the adhan notification is posted but never shown.
+            val importance = NotificationManager.IMPORTANCE_HIGH
             // One sound source only: the selected adhan resource, never a
             // legacy channel's generic system notification tone.
             manager.createNotificationChannel(
@@ -168,6 +202,13 @@ internal object AdhanNotificationController {
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 }
             )
+        }
+        if (Build.VERSION.SDK_INT >= 26 &&
+            manager.getNotificationChannel(channelId)?.importance ==
+                NotificationManager.IMPORTANCE_NONE) {
+            if (forPreview) throw IllegalStateException(BLOCKED_MESSAGE)
+            showSilentNotification(context, id, prayer, BLOCKED_MESSAGE)
+            return false
         }
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val pending =
@@ -188,12 +229,14 @@ internal object AdhanNotificationController {
                 .setCategory(android.app.Notification.CATEGORY_ALARM)
                 .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(true)
+                .setTimeoutAfter(20 * 60_000L)
                 .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(0)
                 .setOnlyAlertOnce(true)
                 .setSound(sound)
         if (pending != null) builder.setContentIntent(pending)
         manager.notify(id, builder.build())
+        return true
     }
 
     fun showPreview(context: Context, voice: String, prayer: String) {
@@ -204,7 +247,11 @@ internal object AdhanNotificationController {
                 throw IllegalStateException("إشعارات التطبيق غير مفعّلة. فعّل إشعارات قُوت أولاً.")
             }
         }
-        if (isAdhanActive(context)) {
+        val activePrefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Replacing a PREVIEW is allowed; interrupting a scheduled real adhan
+        // is not. The service will synchronously release the previous player
+        // before starting the replacement at position zero.
+        if (isAdhanActive(context) && !activePrefs.getBoolean(KEY_PREVIEW, false)) {
             throw IllegalStateException("يوجد أذان يعمل بالفعل. أوقفه أولاً قبل المعاينة.")
         }
         val normalized = normalizeVoice(voice)
@@ -214,20 +261,43 @@ internal object AdhanNotificationController {
         ) {
             throw IllegalStateException("ملف الصوت '$normalized.mp3' غير موجود داخل APK.")
         }
-        AdhanPlaybackService.startPlayback(
+        // Notification-channel sounds cannot be reliably stopped/restarted
+        // while playing on every Android version. Preview ALWAYS uses our
+        // controllable foreground player (with its own notification). The
+        // scheduled delivery preference remains unchanged.
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .cancel(PREVIEW_ID)
+        val selectedRoute = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            .getString("flutter.qoout_continuous_adhan_audio_route", AdhanPlaybackService.ROUTE_MEDIA)
+        previewQueued = true
+        try {
+            AdhanPlaybackService.startPlayback(
             context = context,
             id = PREVIEW_ID,
             voice = normalized,
             prayer = prayer,
             preview = true,
-        )
+            // Preview uses the chosen stream too, without changing ringer policy.
+            audioRoute = selectedRoute ?: AdhanPlaybackService.ROUTE_MEDIA,
+            )
+        } catch (error: Exception) {
+            previewQueued = false
+            throw error
+        }
     }
 
     fun stopPreview(context: Context) {
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .cancel(PREVIEW_ID)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_PREVIEW, false)) {
-            val id = prefs.getInt(KEY_ACTIVE_ID, PREVIEW_ID)
-            AdhanPlaybackService.sendCommand(context, ACTION_STOP, id)
+        val stopQueued = previewQueued
+        previewQueued = false
+        if (prefs.getBoolean(KEY_PREVIEW, false) || stopQueued) {
+            // Always address the preview ID, never a scheduled real adhan.
+            // UI-initiated stop suppresses callbacks from the superseded voice.
+            AdhanPlaybackService.sendCommand(
+                context, ACTION_STOP, PREVIEW_ID, suppressPreviewCallback = true
+            )
         }
     }
 

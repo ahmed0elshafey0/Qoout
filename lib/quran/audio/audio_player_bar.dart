@@ -39,7 +39,7 @@ class QuranAudioPlayerBar extends StatelessWidget {
                         borderRadius: BorderRadius.circular(14),
                         onTap: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
-                            builder: (_) => QuranRecitersPage(palette: p),
+                            builder: (_) => QuranRecitersPage(palette: p, pageStart: pageStart),
                           ),
                         ),
                         child: Padding(
@@ -52,7 +52,7 @@ class QuranAudioPlayerBar extends StatelessWidget {
                               if (c.active) const SizedBox(width: 22),
                               Expanded(
                                 child: Text(
-                                  c.reciter.label,
+                                  c.mukhtasar ? tr('المختصر الصوتي', 'Audio Mukhtasar') : c.reciter.label,
                                   textAlign: c.active
                                       ? TextAlign.center
                                       : TextAlign.start,
@@ -110,7 +110,9 @@ class QuranAudioPlayerBar extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       IconButton(
-                        tooltip: tr('الآية السابقة', 'Previous ayah'),
+                        tooltip: c.mukhtasarWholeSurah
+                            ? tr('رجوع ١٥ ثانية', 'Back 15 seconds')
+                            : tr('الآية السابقة', 'Previous ayah'),
                         onPressed: c.loading ? null : c.previous,
                         icon: Icon(
                           Icons.skip_next_rounded,
@@ -131,7 +133,9 @@ class QuranAudioPlayerBar extends StatelessWidget {
                         ),
                       ),
                       IconButton(
-                        tooltip: tr('الآية التالية', 'Next ayah'),
+                        tooltip: c.mukhtasarWholeSurah
+                            ? tr('تقديم ١٥ ثانية', 'Forward 15 seconds')
+                            : tr('الآية التالية', 'Next ayah'),
                         onPressed: c.loading ? null : c.next,
                         icon: Icon(
                           Icons.skip_previous_rounded,
@@ -161,7 +165,9 @@ class QuranAudioPlayerBar extends StatelessWidget {
                       c.error ??
                           (c.loading
                               ? _downloadLabel(c)
-                              : '${audioVerseLabel(c.current!)}${c.repeatAyah ? ' • ${c.ayahPass}/3' : ''}'),
+                              : c.mukhtasarWholeSurah
+                              ? tr('محفوظة دون إنترنت • بدون تتبع الآيات', 'Saved offline • no ayah tracking')
+                              : '${audioVerseLabel(c.current!)}${!c.mukhtasar && c.repeatAyah ? ' • ${c.ayahPass}/${c.repeatAyahCount}' : ''}'),
                       textAlign: TextAlign.center,
                       maxLines: c.error != null ? 3 : 1,
                       overflow: TextOverflow.ellipsis,
@@ -196,8 +202,10 @@ class QuranAudioPlayerBar extends StatelessWidget {
 
   String _downloadLabel(QuranAudioController c) {
     final d = c.download;
-    if (d == null) return tr('جاري تجهيز التلاوة', 'Preparing recitation');
-    final label = d.state == 'waiting'
+    if (d == null) return c.mukhtasar ? tr('جاري تجهيز المختصر الصوتي', 'Preparing audio tafsir') : tr('جاري تجهيز التلاوة', 'Preparing recitation');
+    final label = c.mukhtasar
+        ? tr('جاري تحميل المختصر الصوتي للحفظ دون إنترنت', 'Downloading audio tafsir for offline playback')
+        : d.state == 'waiting'
         ? tr('بانتظار الشبكة', 'Waiting for network')
         : tr('جاري تحميل السورة', 'Downloading surah');
     return d.progress == null

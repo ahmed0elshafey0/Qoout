@@ -83,6 +83,6 @@ internal object CustomAdhanStore {
         check(edit.commit())
         file(context,id)?.let { check(it.delete()) }
         check(context.getSharedPreferences("custom_adhan",Context.MODE_PRIVATE).edit().remove(id).commit())
-        if (android.os.Build.VERSION.SDK_INT >= 26) (context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).deleteNotificationChannel("qoout_adhan_long_v3_$id")
+        if (android.os.Build.VERSION.SDK_INT >= 26) (context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).deleteNotificationChannel("qoout_adhan_long_v4_$id")
     }
 }

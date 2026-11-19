@@ -44,6 +44,8 @@ internal class ScheduleBridge(private val context: Context) {
                 }
                 "getDeviceInfo" ->
                     result.success(mapOf("timezoneId" to java.util.TimeZone.getDefault().id))
+                "getAdhanScheduleStatus" ->
+                    result.success(AdhanAlarmScheduler.scheduleStatus(context))
                 "replaceDhikrReminders" ->
                     result.success(
                         DhikrReminderScheduler.replaceGroup(

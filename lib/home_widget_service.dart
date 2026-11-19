@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 
 /// Sends the latest app data to the native Android home-screen widgets.
@@ -28,7 +29,7 @@ class QooutHomeWidgetService {
     } on PlatformException catch (error) {
       // Home-screen widgets are an optional surface; never block the app UI.
       // ignore: avoid_print
-      print('Qoout dashboard widget update skipped: ${error.message}');
+      debugPrint('Qoout dashboard widget update skipped: ${error.message}');
     } on MissingPluginException {
       // Non-Android platforms do not register this channel.
     }
@@ -49,7 +50,7 @@ class QooutHomeWidgetService {
       });
     } on PlatformException catch (error) {
       // ignore: avoid_print
-      print('Qoout hadith widget update skipped: ${error.message}');
+      debugPrint('Qoout hadith widget update skipped: ${error.message}');
     } on MissingPluginException {
       // Non-Android platforms do not register this channel.
     }
@@ -76,7 +77,7 @@ class QooutHomeWidgetService {
       });
     } on PlatformException catch (error) {
       // ignore: avoid_print
-      print('Qoout prayer widget update skipped: ${error.message}');
+      debugPrint('Qoout prayer widget update skipped: ${error.message}');
     } on MissingPluginException {
       // Non-Android platforms do not register this channel.
     }

@@ -247,7 +247,11 @@ class _CalendarPageState extends State<CalendarPage> {
                       IconButton(onPressed: () => _changeMonth(1), icon: const Icon(Icons.chevron_right_rounded)),
                     ],
                   ),
-                  Text(_hijriLabel(DateTime(_month.year, _month.month, 1)), style: TextStyle(color: colors.primary, fontWeight: FontWeight.w700, fontSize: 13)),
+                  Text(
+                    _hijriLabel(_selected),
+                    key: const ValueKey('calendar-selected-hijri-header'),
+                    style: TextStyle(color: colors.primary, fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     _countryLoading

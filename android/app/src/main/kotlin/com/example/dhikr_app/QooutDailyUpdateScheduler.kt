@@ -216,6 +216,7 @@ object QooutDailyUpdateScheduler {
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
+            .setTimeoutAfter(20 * 60_000L)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
 

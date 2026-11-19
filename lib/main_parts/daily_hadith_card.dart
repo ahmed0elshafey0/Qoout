@@ -329,130 +329,100 @@ class _DailyHadithCardState extends State<DailyHadithCard>
     final dark = Theme.of(context).brightness == Brightness.dark;
 
     return Material(
-      color: Colors.transparent,
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(20),
         onTap: () => _showFullHadith(hadith, commentary, explanation),
         child: Container(
+          padding: const EdgeInsets.fromLTRB(15, 12, 15, 12),
           decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: scheme.outlineVariant.withValues(alpha: dark ? .18 : .28), width: .6),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: dark ? .10 : .035),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: scheme.outlineVariant.withValues(alpha: dark ? .16 : .24), width: 1.2),
           ),
-          padding: const EdgeInsets.fromLTRB(16, 13, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(children: [
-                Container(
-                  width: 40, height: 40,
-                  decoration: BoxDecoration(
-                    color: dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(Icons.menu_book_rounded,
-                    color: appPalette.icon, size: 22),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Container(
+                width: 38, height: 38,
+                decoration: BoxDecoration(
+                  color: dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 10),
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Icon(Icons.menu_book_rounded, color: appPalette.icon, size: 22),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr('حديث اليوم'), style: TextStyle(
-                      color: scheme.onSurface, fontSize: 16, fontWeight: FontWeight.w900)),
-                    const SizedBox(height: 2),
-                    Text(tr('من هدي النبي ﷺ'), style: TextStyle(
-                      color: scheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
-                  ],
+                Text(tr('حديث اليوم', 'Daily hadith'),
+                    style: TextStyle(color: scheme.onSurface, fontSize: 16, fontWeight: FontWeight.w900)),
+                Text(tr('من هدي النبي ﷺ', 'From the Prophetic guidance'),
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11)),
+              ])),
+              IconButton(
+                tooltip: tr('حديث آخر', 'Another hadith'),
+                onPressed: _showNextHadith,
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+                icon: Icon(Icons.refresh_rounded, color: appPalette.icon, size: 23),
+              ),
+            ]),
+            const SizedBox(height: 9),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: Text('«${hadith.text}»',
+                key: ValueKey<String>('daily_hadith_preview_$_currentHadithIndex'),
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.start,
+                style: TextStyle(
+                  color: _dailyHadithMatnColor(context),
+                  fontSize: 14, height: 1.55, fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (hadith.source.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(_dailyHadithReference(hadith), maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10.5)),
+              ),
+            Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                Expanded(child: Text(
+                  hadith.narrator.trim().isEmpty
+                      ? tr('الراوي غير مذكور', 'Narrator not specified')
+                      : '${tr('الراوي', 'Narrator')}: ${hadith.narrator}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10.5),
                 )),
-                IconButton(
-                  tooltip: tr('حديث آخر', 'Another hadith'),
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-                  padding: EdgeInsets.zero,
-                  onPressed: _showNextHadith,
-                  icon: Icon(Icons.refresh_rounded, color: appPalette.icon, size: 23),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: Text('«${hadith.text}»',
-                  key: ValueKey('daily_hadith_text_$_currentHadithIndex'),
-                  textDirection: TextDirection.rtl,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.justify,
-                  style: TextStyle(
-                    color: _dailyHadithMatnColor(context),
-                    fontSize: 14,
-                    height: 1.65,
-                    fontWeight: FontWeight.w600,
-                  )),
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: isEnglish ? Alignment.centerLeft : Alignment.centerRight,
-                child: Text(tr('شرح الحديث', 'Hadith commentary'),
-                  style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w800, fontSize: 11)),
-              ),
-              const SizedBox(height: 3),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: Text(
-                  explanation,
-                  key: ValueKey('daily_hadith_explanation_$_currentHadithIndex'),
-                  textDirection: TextDirection.rtl,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.justify,
-                  style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11.5, height: 1.55),
-                ),
-              ),
-              const SizedBox(height: 4),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: Align(
-                  key: ValueKey('daily_hadith_scholar_$_currentHadithIndex'),
-                  alignment: isEnglish ? Alignment.centerLeft : Alignment.centerRight,
-                  child: Text(
-                    _dailyHadithScholarLine(hadith, commentary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textDirection: isEnglish ? TextDirection.ltr : TextDirection.rtl,
-                    style: TextStyle(color: scheme.primary, fontSize: 9.5, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: Row(children: [
-                  Icon(Icons.library_books_outlined, size: 15, color: appPalette.icon),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(_dailyHadithReference(hadith),
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 10.5))),
-                ])),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 _hadithGradeBadge(context, hadith.grade),
                 IconButton(
                   tooltip: tr('نسخ الحديث', 'Copy hadith'),
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                  padding: EdgeInsets.zero,
                   onPressed: () => _copyHadith(hadith),
-                  icon: Icon(Icons.copy_all_rounded, size: 16, color: scheme.onSurfaceVariant),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 34, height: 36),
+                  icon: Icon(Icons.copy_all_rounded, size: 18, color: scheme.onSurfaceVariant),
                 ),
-                Icon(Icons.open_in_full_rounded, size: 14, color: scheme.onSurfaceVariant),
-              ]),
-            ],
-          ),
+                IconButton(
+                  tooltip: tr('قراءة الحديث كاملًا', 'Read full hadith'),
+                  onPressed: () => _showFullHadith(hadith, commentary, explanation),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints.tightFor(width: 34, height: 36),
+                  icon: Icon(Icons.open_in_full_rounded, size: 18, color: appPalette.icon),
+                ),
+              ],
+            ),
+          ]),
         ),
       ),
     );

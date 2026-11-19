@@ -79,8 +79,8 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
 
   Future<void> load() async {
     final p = await QoootPrefs.instance();
-    approach = p.getBool('notify_approach_enabled') ?? false;
-    iqama = p.getBool('notify_iqama_enabled') ?? false;
+    approach = p.getBool('notify_approach_enabled') ?? true;
+    iqama = p.getBool('notify_iqama_enabled') ?? true;
     spoken = p.getBool('notify_salawat_spoken') ?? false;
     soundChoice =
         p.getString('notify_salawat_sound') ??

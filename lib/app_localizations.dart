@@ -83,6 +83,8 @@ const Map<String, String> _translations = {
   'تذكير قراءة سورة الكهف يوم الجمعة': 'Friday Surah Al-Kahf reminder',
   'موعد تنبيه الحديث قبل الصلاة': 'Hadith reminder before prayer',
   'أسماء الله الحسنى': 'The 99 Names of Allah',
+  'الراديو الإسلامي': 'Islamic radio',
+  'استمع إلى الإذاعات مباشر': 'Listen to live radio',
   'تعرّف على الأسماء ومعانيها': 'Explore the names and their meanings',
   'التقويم الهجري والميلادي': 'Hijri & Gregorian Calendar',
   'تابع التواريخ والأعياد والمناسبات': 'Follow dates, holidays and occasions',

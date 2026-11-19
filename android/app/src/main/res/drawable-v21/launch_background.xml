@@ -1,7 +1,1 @@
-<?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/qoout_splash_background" />
-    <item>
-        <bitmap android:gravity="center" android:src="@drawable/qoout_splash_icon" />
-    </item>
-</layer-list>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item android:drawable="@color/qoout_splash_background"/><item android:width="216dp" android:height="216dp" android:gravity="center" android:drawable="@drawable/qoout_splash_mark"/></layer-list>

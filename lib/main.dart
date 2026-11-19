@@ -6,6 +6,7 @@ import 'library/islamic_library.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' show DartPluginRegistrant;
 import 'data/daily_hadiths.dart';
 import 'data/hadith_explanations.dart';
 import 'daily_hadith_provider.dart';
@@ -33,12 +34,18 @@ import 'fast_page_route.dart';
 import 'update_center_page.dart';
 import 'update_service.dart';
 import 'home_widget_service.dart';
+import 'home_layout_preferences.dart';
+import 'home_ascii_digits.dart';
+import 'qoout_svg_icons.dart';
+import 'radio/radio_page.dart';
+import 'widgets/qoout_floating_audio_bar.dart';
 import 'location_access.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:adhan/adhan.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
@@ -52,6 +59,7 @@ import 'qoout_prefs.dart';
 // They share main.dart's imports and private (_) names, so no declaration
 // was renamed or changed when main.dart was split.
 part 'main_parts/app_shell.dart';
+part 'main_parts/onboarding_pages.dart';
 part 'main_parts/home_page.dart';
 part 'main_parts/daily_hadith_card.dart';
 part 'main_parts/home_widgets.dart';
@@ -61,6 +69,7 @@ part 'main_parts/guided_tasbih_page.dart';
 part 'main_parts/dhikr_list_page.dart';
 part 'main_parts/qibla_page.dart';
 part 'main_parts/prayer_page.dart';
+part 'main_parts/manual_location.dart';
 part 'main_parts/more_settings_pages.dart';
 part 'main_parts/notification_location_pages.dart';
 
@@ -110,12 +119,19 @@ bool _backgroundServicesStarted = false;
 
 @pragma('vm:entry-point')
 Future<void> notificationSchedulerMain() async {
+  // The background engine is created by ScheduleRefreshService with manual
+  // native plugin registration; Dart-side plugin implementations (for example
+  // shared_preferences) must be registered explicitly in this entry point.
+  DartPluginRegistrant.ensureInitialized();
   WidgetsFlutterBinding.ensureInitialized();
   var success = false;
   try {
     final prefs = await QoootPrefs.instance();
     await prefs.reload();
     appLanguage.value = prefs.getString('app_language') ?? 'ar';
+    // A background FlutterEngine has its own static notifiers. Without this,
+    // automatic renewal silently loses the saved global prayer-time correction.
+    await PrayerTimeAdjustments.load(prefs);
     await DhikrNotifications.instance.rescheduleSavedSettingsIfNeeded();
     await FloatingAdhkarService.rescheduleIfNeeded();
     success = true;

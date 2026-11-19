@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:qcf_quran/qcf_quran.dart';
 
 import '../../app_localizations.dart';
+import '../../tafsir/tafsir_catalog.dart' show quranVerseCounts;
 import '../../app_palette.dart';
 import '../../qoout_prefs.dart';
 import 'audio_catalog.dart';
@@ -15,6 +16,8 @@ import 'audio_downloads.dart';
 import 'audio_models.dart';
 import 'audio_assets.dart';
 import 'audio_notifications.dart';
+import 'mukhtasar_cache.dart';
+import 'mukhtasar_surah_cache.dart';
 
 /// App-wide lifetime. Leaving the Mushaf does not dispose background playback.
 class QuranAudioController extends ChangeNotifier {
@@ -26,7 +29,18 @@ class QuranAudioController extends ChangeNotifier {
   AudioVerse? current;
   AudioRange? range;
   bool active = false, loading = false, playing = false;
+  /// Online radio shares the one MediaSession with Quran playback.
+  bool radioActive = false;
+  String? radioStationName, radioStreamUrl;
+  /// Player-level volume (not the system device volume), from 0 to 1.
+  double radioVolume = 1.0;
+  /// Tafsir uses the exact same AudioService handler, media notification,
+  /// persistent player and Mushaf verse highlighting as Quran recitation.
+  bool mukhtasar = false;
+  /// One full-surah MP3 has no trusted verse timing. Hide Mushaf highlighting.
+  bool mukhtasarWholeSurah = false;
   bool repeatRange = false, repeatAyah = false, followVerse = true;
+  int repeatAyahCount = 3; // 2..10, saved in app preferences.
   int ayahPass = 1;
   AudioDownloadStatus? download;
   String? error;
@@ -72,7 +86,9 @@ class QuranAudioController extends ChangeNotifier {
     reciter = quranReciterById(prefs.getInt('quran_audio_reader_v1'));
     repeatRange = prefs.getBool('quran_audio_repeat_range_v1') ?? false;
     repeatAyah = prefs.getBool('quran_audio_repeat_ayah_v1') ?? false;
+    repeatAyahCount = (prefs.getInt('quran_audio_repeat_ayah_count_v1') ?? 3).clamp(2, 10).toInt();
     followVerse = prefs.getBool('quran_audio_follow_v1') ?? true;
+    radioVolume = (prefs.getInt('qoout_radio_volume_v1') ?? 100).clamp(0, 100).toDouble() / 100.0;
     notifyListeners();
   }
 
@@ -139,7 +155,15 @@ class QuranAudioController extends ChangeNotifier {
   }
 
   void _fail(Object e) {
-    error = e is FormatException
+    error = radioActive
+        ? tr('تعذر تشغيل الإذاعة. تحقق من الإنترنت أو جرّب محطة أخرى.',
+            'Radio stream unavailable. Check your connection or try another station.')
+        : mukhtasar
+        ? tr(
+            'تعذّر تحميل المختصر الصوتي. تحقق من الإنترنت ومساحة التخزين ثم أعد المحاولة. السور المكتملة تُشغّل دون إنترنت.',
+            'Could not download audio tafsir. Check your connection and free space, then retry. Completed surahs play offline.',
+          )
+        : e is FormatException
         ? tr(
             'توقيتات هذا التسجيل غير متاحة لهذه السورة. اختر قارئًا آخر.',
             'Verse timings for this recording are unavailable. Choose another reciter.',
@@ -155,6 +179,48 @@ class QuranAudioController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Play a station with the existing AudioService session and lock-screen
+  /// controls. Starting recitation replaces radio playback and vice versa.
+  Future<void> startRadio({required String name, required String url}) =>
+      _guard(() async {
+        final uri = Uri.tryParse(url);
+        if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+          throw const FormatException('Invalid secure radio stream');
+        }
+        final handler = await _ready();
+        await handler.playRadio(name: name, url: uri.toString());
+      });
+
+  Future<void> toggleRadio() => _guard(() async {
+    if (!radioActive) return;
+    final handler = await _ready();
+    if (playing) {
+      await handler.pause();
+    } else {
+      await handler.play();
+    }
+  });
+
+  Future<void> stopRadio() => _guard(() async {
+    if (radioActive) await _handler?.stop();
+  });
+
+  Future<void> setRadioVolume(double value) async {
+    radioVolume = value.clamp(0.0, 1.0).toDouble();
+    notifyListeners();
+    try {
+      if (radioActive) {
+        final handler = await _ready();
+        // The handler reads the most recent value, even during rapid dragging.
+        if (radioActive) await handler.applyRadioVolume();
+      }
+      final prefs = await QoootPrefs.instance();
+      await prefs.setInt('qoout_radio_volume_v1', (radioVolume * 100).round());
+    } catch (e) {
+      debugPrint('Radio volume adjustment failed: $e');
+    }
+  }
+
   Future<void> start(AudioVerse verse, {AudioRange? selection}) =>
       _guard(() async {
         final handler = await _ready();
@@ -166,8 +232,23 @@ class QuranAudioController extends ChangeNotifier {
           debugPrint('Quran notification permission: $error');
         }
         final selected = selection ?? AudioRange.surah(verse);
-        await handler.start(selected, verse);
+        await handler.start(selected, verse, mukhtasar: false);
       });
+
+  /// A full-surah recording starts at its beginning, even if a later verse
+  /// was long-pressed. Without validated timestamps we cannot seek to ayah N.
+  /// Keep the same player/media notification, but disable ayah highlighting.
+  Future<void> startMukhtasar(AudioVerse verse) => _guard(() async {
+    final handler = await _ready();
+    try {
+      notificationsBlocked = !await QuranMediaNotifications.enabled(
+        requestPermission: true,
+      );
+    } catch (error) {
+      debugPrint('Mukhtasar notification permission: $error');
+    }
+    await handler.start(AudioRange.surah(verse), verse, mukhtasar: true);
+  });
 
   Future<void> playUntil(AudioVerse end, AudioVerse pageStart) async {
     final start = active && current != null && current!.compareTo(end) <= 0
@@ -221,7 +302,7 @@ class QuranAudioController extends ChangeNotifier {
 
   Future<void> selectReciter(QuranReciter value) => _guard(() async {
     await prepare();
-    if (reciter.id == value.id) return;
+    if (reciter.id == value.id && !mukhtasar) return;
     final wasActive = active,
         resume = playing,
         verse = current,
@@ -241,18 +322,32 @@ class QuranAudioController extends ChangeNotifier {
     required AudioRange selection,
     required bool repeatRange,
     required bool repeatAyah,
+    required int repeatAyahCount,
     required bool followVerse,
   }) => _guard(() async {
     await prepare();
-    await _handler?.stop();
+    if (repeatAyahCount < 2 || repeatAyahCount > 10) {
+      throw RangeError.range(repeatAyahCount, 2, 10, 'repeatAyahCount');
+    }
+    final wasWholeSurah = active && mukhtasarWholeSurah;
+    if (!wasWholeSurah) await _handler?.stop();
     this.repeatRange = repeatRange;
     this.repeatAyah = repeatAyah;
+    this.repeatAyahCount = repeatAyahCount;
     this.followVerse = followVerse;
     final prefs = await QoootPrefs.instance();
     await prefs.setBool('quran_audio_repeat_range_v1', repeatRange);
     await prefs.setBool('quran_audio_repeat_ayah_v1', repeatAyah);
+    await prefs.setInt('quran_audio_repeat_ayah_count_v1', repeatAyahCount);
     await prefs.setBool('quran_audio_follow_v1', followVerse);
-    await start(selection.start, selection: selection);
+    if (wasWholeSurah) {
+      // A one-file audio tafsir must never become ordinary Quran recitation
+      // merely because the user opened its playback settings.
+      _handler?._broadcast();
+      notifyListeners();
+    } else {
+      await start(selection.start, selection: selection);
+    }
   });
 }
 
@@ -268,6 +363,13 @@ class _QuranAudioHandler extends BaseAudioHandler {
       _broadcast();
       c._emit();
       if (state.processingState == ProcessingState.completed &&
+          c.radioActive) {
+        _wantedPlay = false;
+        c.playing = false;
+        _broadcast();
+        c._emit();
+      }
+      if (state.processingState == ProcessingState.completed &&
           !_advancing &&
           c.active &&
           !c.loading) {
@@ -281,6 +383,24 @@ class _QuranAudioHandler extends BaseAudioHandler {
           maxPeriod: const Duration(milliseconds: 300),
         )
         .listen(_positionChanged);
+    _player.currentIndexStream.listen((index) {
+      if (!c.active || !c.mukhtasar || c.mukhtasarWholeSurah || c.loading ||
+          _mukhtasarSurah == null || index == null) return;
+      final verse = AudioVerse(_mukhtasarSurah!, index + 1);
+      if (c.current != verse) {
+        c.current = verse;
+        c.position = Duration.zero;
+        _setMedia(verse);
+        c._emit();
+      }
+    });
+    _player.durationStream.listen((value) {
+      if (c.active && c.mukhtasar && !c.loading) {
+        c.duration = value ?? Duration.zero;
+        _broadcast();
+        c._emit();
+      }
+    });
     _player.errorStream.listen((e) {
       if (c.active && !c.loading) {
         _wantedPlay = false;
@@ -291,7 +411,10 @@ class _QuranAudioHandler extends BaseAudioHandler {
   }
   final QuranAudioController c;
   final AudioPlayer _player = AudioPlayer();
+
+  Future<void> applyRadioVolume() => _player.setVolume(c.radioVolume);
   QuranAudioTimings? _timings;
+  int? _mukhtasarSurah;
   int _generation = 0, _clipStart = 0, _clipEnd = 0;
   bool _wantedPlay = false, _advancing = false;
   int? _downloadReader, _downloadSurah;
@@ -311,6 +434,7 @@ class _QuranAudioHandler extends BaseAudioHandler {
     AudioRange range,
     AudioVerse at, {
     bool autoplay = true,
+    bool mukhtasar = false,
   }) async {
     if (!range.contains(at)) throw ArgumentError('Verse is outside range');
     final generation = ++_generation;
@@ -324,6 +448,13 @@ class _QuranAudioHandler extends BaseAudioHandler {
     if (generation != _generation) return;
     _wantedPlay = autoplay;
     c.range = range;
+    c.radioActive = false;
+    c.radioStationName = null;
+    c.radioStreamUrl = null;
+    c.mukhtasar = mukhtasar;
+    // Until a verified complete verse cache is found, the only legitimate
+    // stream is the whole-surah edition without ayah synchronization.
+    c.mukhtasarWholeSurah = mukhtasar;
     c.current = at;
     c.active = true;
     c.error = null;
@@ -339,20 +470,94 @@ class _QuranAudioHandler extends BaseAudioHandler {
     await _serial(() => _load(at, generation));
   }
 
+  Future<void> playRadio({required String name, required String url}) async {
+    final generation = ++_generation;
+    final oldReader = _downloadReader, oldSurah = _downloadSurah;
+    _downloadReader = null;
+    _downloadSurah = null;
+    // A radio and Mushaf recitation can never play simultaneously.
+    c.active = false;
+    c.radioActive = true;
+    c.radioStationName = name;
+    c.radioStreamUrl = url;
+    c.mukhtasar = false;
+    c.mukhtasarWholeSurah = false;
+    c.current = null;
+    c.range = null;
+    c.error = null;
+    c.loading = true;
+    c.playing = true;
+    c.position = Duration.zero;
+    c.duration = Duration.zero;
+    _wantedPlay = true;
+    _setRadioMedia();
+    _broadcast();
+    c._emit();
+    if (oldReader != null && oldSurah != null) {
+      await QuranAudioDownloads.cancel(oldReader, oldSurah);
+    }
+    try {
+      await _serial(() async {
+        _check(generation);
+        await _player.stop();
+        _check(generation);
+        await applyRadioVolume();
+        _check(generation);
+        await _player.setUrl(url);
+        _check(generation);
+      });
+      if (generation != _generation) return;
+      c.loading = false;
+      c.error = null;
+      _broadcast();
+      c._emit();
+      if (_wantedPlay) _playWithoutWaiting(generation);
+    } on _Superseded {
+      // A newer station or a Quran recitation now owns the player.
+    } catch (e) {
+      if (generation != _generation) return;
+      _wantedPlay = false;
+      await _player.stop();
+      c._fail(e);
+      _broadcast(error: e.toString());
+    }
+  }
+
+  void _setRadioMedia() {
+    final name = c.radioStationName;
+    final url = c.radioStreamUrl;
+    if (name == null || url == null) return;
+    final item = MediaItem(
+      id: url,
+      title: name,
+      album: tr('الراديو الإسلامي', 'Islamic radio'),
+      artist: Uri.tryParse(url)?.host == 'radio.xecod.com'
+          ? 'إذاعة القرآن الكريم من القاهرة'
+          : 'MP3Quran.net',
+      artUri: c._artUri,
+      playable: true,
+    );
+    mediaItem.add(item);
+    queue.add([item]);
+  }
+
   void _setMedia(AudioVerse verse) {
     final item = MediaItem(
-      id: '${c.reciter.id}:${verse.surah}',
+      id: c.mukhtasar ? 'mukhtasar:${verse.surah}' : '${c.reciter.id}:${verse.surah}',
       title: isEnglish
           ? getSurahNameEnglish(verse.surah)
           : getSurahNameArabic(verse.surah),
-      album: tr('القرآن الكريم', 'The Holy Quran'),
-      artist: c.reciter.label,
+      album: c.mukhtasar ? tr('التفسير الصوتي', 'Audio tafsir') : tr('القرآن الكريم', 'The Holy Quran'),
+      artist: c.mukhtasar
+          ? tr('صابر عبد الحكم • عبد الله الأسمري', 'Sabir Abd Al-Hakam • Abdullah Al-Asmari')
+          : c.reciter.label,
       artUri: c._artUri,
       displayTitle: isEnglish
           ? getSurahNameEnglish(verse.surah)
           : 'سورة ${getSurahNameArabic(verse.surah)}',
-      displaySubtitle:
-          '${c.reciter.label} • ${tr('الآية', 'Ayah')} ${verse.ayah}',
+      displaySubtitle: c.mukhtasarWholeSurah
+          ? tr('محفوظة دون إنترنت • بدون تتبع الآيات', 'Saved offline • no verse tracking')
+          : '${c.mukhtasar ? tr('المختصر الصوتي', 'Audio Mukhtasar') : c.reciter.label} • ${tr('الآية', 'Ayah')} ${verse.ayah}',
       playable: true,
       duration: c.duration,
     );
@@ -366,6 +571,15 @@ class _QuranAudioHandler extends BaseAudioHandler {
       _check(generation);
       await _player.pause();
       _check(generation);
+      // Radio's independent gain must not affect Quran recitation.
+      await _player.setVolume(1.0);
+      _check(generation);
+      _timings = null;
+      _mukhtasarSurah = null;
+      if (c.mukhtasar) {
+        await _loadMukhtasar(at, generation);
+        return;
+      }
       _timings = await QuranAudioAssets.load(reader, at.surah);
       _check(generation);
       // Resolve timings before downloading. Never play a guessed verse boundary.
@@ -443,6 +657,68 @@ class _QuranAudioHandler extends BaseAudioHandler {
     }
   }
 
+  Future<void> _loadMukhtasar(AudioVerse at, int generation) async {
+    // Preserve previously downloaded, manifest-verified per-verse files, if any.
+    // MP3Quran's tafsir=1 is a *different* tafsir (Tabari). Do not call it or
+    // try to infer ayah boundaries from a full-surah MP3.
+    final verified = await MukhtasarCache.instance.cachedVerseFiles(at.surah);
+    _check(generation);
+    if (verified != null) {
+      await _player.setAudioSources(
+        [for (final file in verified) AudioSource.file(file.path)],
+        initialIndex: at.ayah - 1,
+        initialPosition: Duration.zero,
+      );
+      _check(generation);
+      c.mukhtasarWholeSurah = false;
+      _mukhtasarSurah = at.surah;
+      c.position = Duration.zero;
+      c.duration = _player.duration ?? Duration.zero;
+      c.download = null;
+      c.loading = false;
+      _setMedia(at);
+      _broadcast();
+      c._emit();
+      if (_wantedPlay) _playWithoutWaiting(generation);
+      return;
+    }
+
+    // The authentic edition is one MP3 per surah. Download the ENTIRE file
+    // once, commit it to app support storage, then always play the local MP3.
+    // Without verse timestamps we start at the beginning and do not highlight.
+    // Older verified per-ayah cache remains supported by the branch above.
+    try {
+      final local = await MukhtasarSurahCache.instance.ensureSurah(
+        at.surah,
+        cancelled: () => generation != _generation,
+        onProgress: (bytes, total) {
+          if (generation != _generation) return;
+          c.download = AudioDownloadStatus({
+            'state': 'downloading',
+            'bytes': bytes,
+            'total': total ?? 0,
+          });
+          c._emit();
+        },
+      );
+      _check(generation);
+      final loaded = await _player.setAudioSource(AudioSource.file(local.path));
+      _check(generation);
+      c.mukhtasarWholeSurah = true;
+      c.current = AudioVerse(at.surah, 1);
+      c.position = Duration.zero;
+      c.duration = loaded ?? _player.duration ?? Duration.zero;
+      c.download = null;
+      c.loading = false;
+      _setMedia(c.current!);
+      _broadcast();
+      c._emit();
+      if (_wantedPlay) _playWithoutWaiting(generation);
+    } on MukhtasarDownloadCancelled {
+      throw _Superseded();
+    }
+  }
+
   void _playWithoutWaiting(int generation) {
     unawaited(
       _player.play().catchError((Object e) {
@@ -456,7 +732,14 @@ class _QuranAudioHandler extends BaseAudioHandler {
   }
 
   void _positionChanged(Duration position) {
-    if (!c.active || c.loading || _timings == null || c.current == null) return;
+    if (!c.active || c.loading || c.current == null) return;
+    if (c.mukhtasar) {
+      c.position = position;
+      _broadcast();
+      c._emit();
+      return;
+    }
+    if (_timings == null) return;
     c.position = position;
     final absolute = (_clipStart + position.inMilliseconds)
         .clamp(_clipStart, _clipEnd - 1)
@@ -477,12 +760,29 @@ class _QuranAudioHandler extends BaseAudioHandler {
     if (!c.active || c.current == null || !_wantedPlay) return;
     final generation = _generation;
     try {
+      if (c.mukhtasar) {
+        if (c.repeatRange && c.range != null) {
+          await _player.seek(Duration.zero,
+              index: c.mukhtasarWholeSurah ? null : c.range!.start.ayah - 1);
+          if (generation == _generation && _wantedPlay) {
+            _playWithoutWaiting(generation);
+          }
+        } else {
+          _wantedPlay = false;
+          c.playing = false;
+          await _player.pause();
+          _broadcast();
+          c._emit();
+        }
+        return;
+      }
       final step = nextAudioStep(
         range: c.range!,
         current: c.current!,
         repeatAyah: c.repeatAyah,
         repeatRange: c.repeatRange,
         pass: c.ayahPass,
+        repeatCount: c.repeatAyahCount,
       );
       if (step != null && step.pass > 1) {
         c.ayahPass = step.pass;
@@ -525,6 +825,26 @@ class _QuranAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> play() async {
+    if (c.radioActive) {
+      if (c.loading) {
+        _wantedPlay = true;
+        c.playing = true;
+        _broadcast();
+        c._emit();
+        return;
+      }
+      if (c.error != null || _player.processingState == ProcessingState.completed) {
+        final name = c.radioStationName, url = c.radioStreamUrl;
+        if (name != null && url != null) await playRadio(name: name, url: url);
+        return;
+      }
+      _wantedPlay = true;
+      c.playing = true;
+      _playWithoutWaiting(_generation);
+      _broadcast();
+      c._emit();
+      return;
+    }
     if (!c.active || c.current == null) return;
     _wantedPlay = true;
     c.playing = true;
@@ -534,11 +854,11 @@ class _QuranAudioHandler extends BaseAudioHandler {
       return;
     }
     if (c.error != null) {
-      await start(c.range!, c.current!);
+      await start(c.range!, c.current!, mukhtasar: c.mukhtasar);
       return;
     }
     if (_player.processingState == ProcessingState.completed) {
-      await start(c.range!, c.range!.start);
+      await start(c.range!, c.range!.start, mukhtasar: c.mukhtasar);
       return;
     }
     _playWithoutWaiting(_generation);
@@ -566,6 +886,16 @@ class _QuranAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> skipToNext() async {
+    if (c.mukhtasarWholeSurah && !c.loading) {
+      await seek(c.position + const Duration(seconds: 15));
+      return;
+    }
+    if (c.mukhtasar && !c.loading && c.current != null &&
+        c.current!.ayah < quranVerseCounts[c.current!.surah - 1]) {
+      await _player.seek(Duration.zero, index: c.current!.ayah);
+      return;
+    }
+    if (c.mukhtasar) return;
     final next = c.current?.next;
     if (!c.active || next == null || !c.range!.contains(next)) return;
     await start(c.range!, next, autoplay: _wantedPlay);
@@ -573,6 +903,16 @@ class _QuranAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> skipToPrevious() async {
+    if (c.mukhtasarWholeSurah && !c.loading) {
+      final back = c.position - const Duration(seconds: 15);
+      await seek(back < Duration.zero ? Duration.zero : back);
+      return;
+    }
+    if (c.mukhtasar && !c.loading && c.current != null) {
+      await _player.seek(Duration.zero, index: (c.current!.ayah - 2).clamp(0, quranVerseCounts[c.current!.surah - 1] - 1));
+      return;
+    }
+    if (c.mukhtasar) return;
     final previous = c.current?.previous;
     if (!c.active || c.current == null) return;
     await start(
@@ -596,6 +936,16 @@ class _QuranAudioHandler extends BaseAudioHandler {
     c.loading = false;
     c.download = null;
     c.error = null;
+    c.mukhtasar = false;
+    c.mukhtasarWholeSurah = false;
+    c.radioActive = false;
+    c.radioStationName = null;
+    c.radioStreamUrl = null;
+    _mukhtasarSurah = null;
+    // Drop the previous MediaItem/queue so Android cannot retain the last
+    // station's notification artwork/title after a full stop.
+    mediaItem.add(null);
+    queue.add(const <MediaItem>[]);
     _broadcast();
     c._emit();
     if (reader != null && surah != null) {
@@ -638,6 +988,50 @@ class _QuranAudioHandler extends BaseAudioHandler {
   }
 
   void _broadcast({String? error}) {
+    if (!c.radioActive && !c.active) {
+      // AudioService removes its foreground media notification when idle.
+      // Don't advertise play/pause for a session the user fully stopped.
+      playbackState.add(PlaybackState(
+        controls: const [],
+        processingState: AudioProcessingState.idle,
+        playing: false,
+      ));
+      return;
+    }
+    if (c.radioActive) {
+      final processing = c.loading
+          ? AudioProcessingState.loading
+          : error != null || c.error != null
+              ? AudioProcessingState.error
+              : switch (_player.processingState) {
+                  ProcessingState.idle => AudioProcessingState.idle,
+                  ProcessingState.loading => AudioProcessingState.loading,
+                  ProcessingState.buffering => AudioProcessingState.buffering,
+                  ProcessingState.ready => AudioProcessingState.ready,
+                  ProcessingState.completed => AudioProcessingState.completed,
+                };
+      playbackState.add(PlaybackState(
+        controls: [
+          c.playing ? MediaControl.pause : MediaControl.play,
+          MediaControl.custom(
+            androidIcon: 'drawable/ic_stat_stop',
+            label: tr('إيقاف', 'Stop'),
+            name: 'qoout_stop',
+          ),
+        ],
+        systemActions: const {
+          MediaAction.play, MediaAction.pause, MediaAction.playPause,
+          MediaAction.stop,
+        },
+        androidCompactActionIndices: const [0, 1],
+        processingState: processing,
+        queueIndex: 0,
+        playing: c.playing,
+        errorCode: processing == AudioProcessingState.error ? 1 : null,
+        errorMessage: c.error,
+      ));
+      return;
+    }
     final processing = !c.active
         ? AudioProcessingState.idle
         : c.loading

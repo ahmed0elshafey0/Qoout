@@ -7,7 +7,7 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowSplashScreenBackground">@color/qoout_splash_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/qoout_splash_icon_android12</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/qoout_splash_mark</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_background</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>

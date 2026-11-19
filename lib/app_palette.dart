@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'qoout_prefs.dart';
 
@@ -33,6 +36,7 @@ class AppPalette extends ChangeNotifier {
     dark = p.getBool('dark_mode') ?? false;
     light = p.getString('qoout_light_accent') == 'gold' ? 'gold' : 'green';
     night = p.getString('qoout_dark_accent') == 'cyan' ? 'cyan' : 'green';
+    unawaited(_syncSplash());
   }
 
   Future<void> choose(String choice) async {
@@ -42,6 +46,7 @@ class AppPalette extends ChangeNotifier {
       light = choice == 'gold' ? 'gold' : 'green';
     }
     notifyListeners();
+    unawaited(_syncSplash());
     final key = dark ? 'qoout_dark_accent' : 'qoout_light_accent';
     final value = dark ? night : light;
     final p = await QoootPrefs.instance();
@@ -51,5 +56,19 @@ class AppPalette extends ChangeNotifier {
   void setDark(bool value) {
     dark = value;
     notifyListeners();
+    unawaited(_syncSplash());
+  }
+
+  Future<void> _syncSplash() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await const MethodChannel(
+        'com.qoout/splash',
+      ).invokeMethod<void>('updateSplashTheme', {'cyan': cyan});
+    } on MissingPluginException {
+      // No Android splash bridge in widget tests.
+    } on PlatformException catch (error) {
+      debugPrint('Splash theme update failed: $error');
+    }
   }
 }

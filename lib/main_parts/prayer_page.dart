@@ -62,17 +62,13 @@ class _PrayerPageState extends State<PrayerPage> {
   }
 
   Future<void> _loadSavedLocation() async {
+    await _ensureInitialPrayerLocation(context);
     final prefs = await QoootPrefs.instance();
     final lat = prefs.getDouble('prayer_latitude');
     final lon = prefs.getDouble('prayer_longitude');
-    if (lat != null && lon != null && mounted) {
-      setState(() { _latitude = lat; _longitude = lon; });
-      await _resolveCity(lat, lon);
-    }
-    if (mounted) setState(() => _loading = false);
-    if (lat == null || lon == null) {
-      await _refreshLocation(showMessages: false);
-    }
+    if (!mounted) return;
+    setState(() { _latitude = lat; _longitude = lon; _loading = false; });
+    if (lat != null && lon != null) await _resolveCity(lat, lon);
   }
 
   Future<void> _refreshLocation({bool showMessages = true}) async {
@@ -98,6 +94,9 @@ class _PrayerPageState extends State<PrayerPage> {
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 20)),
       );
       final prefs = await QoootPrefs.instance();
+      await prefs.setString('prayer_location_source', 'gps');
+      await prefs.remove('prayer_location_name_ar');
+      await prefs.remove('prayer_location_name_en');
       await prefs.setDouble('prayer_latitude', position.latitude);
       await prefs.setDouble('prayer_longitude', position.longitude);
       appPrayerCoordinates.value = (latitude: position.latitude, longitude: position.longitude);
@@ -127,6 +126,11 @@ class _PrayerPageState extends State<PrayerPage> {
 
   Future<void> _resolveCity(double latitude, double longitude) async {
     try {
+      final savedName = await _savedPrayerPlaceName(latitude, longitude);
+      if (savedName != null) {
+        if (mounted && _latitude == latitude && _longitude == longitude) setState(() => _cityName = savedName);
+        return;
+      }
       final marks = await _placemarksInAppLanguage(latitude, longitude);
       if (marks.isEmpty) return;
       final place = marks.first;
@@ -141,7 +145,7 @@ class _PrayerPageState extends State<PrayerPage> {
           .where((part) => part.isNotEmpty)
           .toSet()
           .join(isEnglish ? ', ' : '، ');
-      if (city.isNotEmpty && mounted) setState(() => _cityName = city);
+      if (city.isNotEmpty && mounted && _latitude == latitude && _longitude == longitude) setState(() => _cityName = city);
     } catch (_) {
       if (mounted) setState(() => _cityName = 'الموقع المحدد');
     }

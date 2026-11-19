@@ -44,6 +44,27 @@ class MainActivity : AudioServiceActivity() {
     private var pendingProfilePickResult: MethodChannel.Result? = null
 
 
+    private fun savedCyanSplash(): Boolean {
+        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        return prefs.getBoolean("flutter.dark_mode", false) &&
+            prefs.getString("flutter.qoout_dark_accent", "green") == "cyan"
+    }
+
+    private fun persistSplashTheme(cyan: Boolean) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            // Android remembers this stable theme name for the next cold launch.
+            splashScreen.setSplashScreenTheme(if (cyan) R.style.QooutSplashCyan else R.style.QooutSplashGreen)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        val cyan = savedCyanSplash()
+        setTheme(if (cyan) R.style.QooutSplashCyan else R.style.QooutSplashGreen)
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(getDrawable(if (cyan) R.drawable.qoout_launch_cyan else R.drawable.qoout_launch_green))
+        persistSplashTheme(cyan)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -58,6 +79,15 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.qoout/splash")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "updateSplashTheme") result.notImplemented()
+                else try {
+                    persistSplashTheme(call.argument<Boolean>("cyan") == true)
+                    result.success(null)
+                } catch (error: Exception) { result.error("SPLASH_THEME", error.message, null) }
+            }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val notifications = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             for (channel in notifications.notificationChannels) {

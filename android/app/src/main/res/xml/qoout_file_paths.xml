@@ -6,4 +6,5 @@
     <external-files-path name="qoout_update_downloads" path="Download/" />
     <cache-path name="qoout_apk_share" path="qoout_apk_share/" />
     <files-path name="custom_adhan" path="custom_adhan/" />
+    <files-path name="spoken_sounds" path="spoken_sounds/" />
 </paths>

@@ -53,6 +53,7 @@ void main() {
     bool ayah = false,
     bool loop = false,
     int pass = 1,
+    int repeatCount = 3,
   }) =>
       nextAudioStep(
         range: range,
@@ -60,6 +61,7 @@ void main() {
         repeatAyah: ayah,
         repeatRange: loop,
         pass: pass,
+        repeatCount: repeatCount,
       );
   check(
     step(AudioVerse(1, 7))?.verse == AudioVerse(2, 1),
@@ -84,6 +86,19 @@ void main() {
         range.start,
     'Combined repeats',
   );
+  // Every user-selectable count repeats exactly N times, then advances.
+  for (var count = 2; count <= 10; count++) {
+    for (var play = 1; play < count; play++) {
+      final again = step(AudioVerse(1, 6),
+          ayah: true, pass: play, repeatCount: count);
+      check(again?.verse == AudioVerse(1, 6) &&
+          again?.pass == play + 1,
+          'Repeat count $count stopped early at play $play');
+    }
+    check(step(AudioVerse(1, 6),
+            ayah: true, pass: count, repeatCount: count)?.verse ==
+        AudioVerse(1, 7), 'Repeat count $count did not advance');
+  }
   for (final make in [
     () => AudioVerse(0, 1),
     () => AudioVerse(114, 7),

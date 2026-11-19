@@ -40,8 +40,8 @@ class AdhanDeliveryChoice extends StatelessWidget {
                 title: Text(tr('تشغيل مستمر', 'Continuous playback')),
                 subtitle: Text(
                   tr(
-                    'يتحكم فيه زر رفع وخفض صوت الميديا',
-                    'Adjusts with the media volume buttons',
+                    'صوت الميديا؛ يستمر حتى في الصامت ولا يوقفه إلا زر «إيقاف»',
+                    'Media volume; keeps playing on silent and only stops with "Stop"',
                   ),
                 ),
               ),

@@ -1,0 +1,56 @@
+{
+  "version": "1.4.97+127",
+  "date": "2026-11-13",
+  "flutter_tests": {
+    "passed": 44,
+    "failed": 0,
+    "asset_mode": "--no-test-assets",
+    "files": [
+      "zakat_test.dart",
+      "zakat_page_test.dart",
+      "location_access_test.dart",
+      "notification_layout_test.dart",
+      "media_notification_schedule_test.dart",
+      "quran_audio_test.dart",
+      "quran_metadata_test.dart",
+      "quran_qcf_test.dart",
+      "tafsir_store_test.dart",
+      "reminder_schedule_test.dart"
+    ]
+  },
+  "dart_analysis": {
+    "errors": 0,
+    "existing_warnings": 9
+  },
+  "syntax": {
+    "dart_files": 76,
+    "kotlin_MainActivity": "PASS",
+    "android_manifest_XML": "PASS"
+  },
+  "offline_catalog": {
+    "countries_and_territories": 251,
+    "fiat_currencies": 154,
+    "all_currency_codes_present_in_live_FX_snapshot": true,
+    "FX_date": "2026-11-13"
+  },
+  "live_endpoint_smoke": {
+    "XAU": "200 / valid positive USD per troy ounce",
+    "XAG": "200 / valid positive USD per troy ounce",
+    "FX": "200 / dated USD base"
+  },
+  "regressions": [
+    "Reminder scheduling preserves active media notification 1124",
+    "GPS opens system settings only on user request; return and cancellation",
+    "Shared start/end row and morning/evening time/repeat rows",
+    "Metal ounce/gram, karat/purity, manual price recalculation",
+    "Country and currency searchable; changing currency converts existing money",
+    "Manual metal prices and gram weights preserved through currency conversion",
+    "User edits survive a delayed quote response",
+    "Country changes during refresh receive prices in the new currency",
+    "Missing prices, invalid data and numerical overflow never become false zero obligations",
+    "Cached quotes and independent CDN/daily-metal fallback",
+    "Quran metadata, timing maps, tafsir storage and reminder scheduling"
+  ],
+  "android_APK_built": false,
+  "actual_Android_media_lock_screen_GPS_tested": false
+}

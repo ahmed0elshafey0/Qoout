@@ -1,0 +1,10 @@
+<resources>
+<style name="QooutSplashGreen" parent="LaunchTheme">
+<item name="android:windowBackground">@drawable/qoout_launch_green</item>
+<item name="android:statusBarColor">#166A46</item><item name="android:navigationBarColor">#166A46</item>
+</style>
+<style name="QooutSplashCyan" parent="LaunchTheme">
+<item name="android:windowBackground">@drawable/qoout_launch_cyan</item>
+<item name="android:statusBarColor">#006E6F</item><item name="android:navigationBarColor">#006E6F</item>
+</style>
+</resources>

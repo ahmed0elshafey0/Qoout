@@ -58,7 +58,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
       morningIntervalMinutes = p.getInt('notify_morning_interval_minutes') ?? 1440;
       eveningIntervalMinutes = p.getInt('notify_evening_interval_minutes') ?? 1440;
       salawatIntervalMinutes = p.getInt('notify_salawat_interval_minutes') ?? 60;
-      floatingAdhkar = p.getBool(FloatingAdhkarService.boolKey) ?? false;
+      floatingAdhkar = p.getBool(FloatingAdhkarService.boolKey) ?? true;
       floatingIntervalMinutes = p.getInt(FloatingAdhkarService.intervalKey) ?? 60;
       loading = false;
     });
@@ -234,7 +234,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(isEnglish
               ? 'Could not update the floating-adhkar schedule: $error'
-              : 'تعذر تحديث جدول الأذكار العائمة: $error'),
+              : 'تعذر تحديث جدول الأذكار العامة: $error'),
         ));
       }
     }
@@ -406,7 +406,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
           ]),
         ),
         _tile(
-          title: tr('الأذكار العائمة', 'Floating adhkar'),
+          title: tr('الأذكار العامة', 'General adhkar'),
           subtitle: isEnglish
               ? 'Short remembrance notifications within the shared notification window selected above.'
               : 'إشعارات قصيرة بأذكار متنوعة داخل الفترة المشتركة للتنبيهات التي حددتها أعلى الصفحة.',
@@ -438,20 +438,63 @@ class LocationSettingsPage extends StatefulWidget {
   @override
   State<LocationSettingsPage> createState() => _LocationSettingsPageState();
 }
-class _LocationSettingsPageState extends State<LocationSettingsPage> {
+class _LocationSettingsPageState extends State<LocationSettingsPage>
+    with WidgetsBindingObserver {
   double? lat, lon;
+  bool _gpsSource = false, _gpsEnabled = false, _backgroundGranted = false;
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
   String place = isEnglish ? 'Location has not been set yet' : 'لم يتم تحديد الموقع بعد';
   bool loading = false;
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
   Future<void> _load() async {
     final p = await QoootPrefs.instance();
     lat = p.getDouble('prayer_latitude'); lon = p.getDouble('prayer_longitude');
+    _gpsSource = p.getString('prayer_location_source') == 'gps';
+    try {
+      _gpsEnabled = await Geolocator.isLocationServiceEnabled();
+      _backgroundGranted = await Geolocator.checkPermission() == LocationPermission.always;
+    } catch (_) {
+      _gpsEnabled = false;
+      _backgroundGranted = false;
+    }
     if (lat != null && lon != null) await _resolve(lat!, lon!);
     if (mounted) setState(() {});
   }
+  Future<void> _configureBackgroundGps() async {
+    if (!_gpsEnabled) return; // No action while system GPS is off.
+    if (!_gpsSource) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(
+          'اختَر «تحديث موقعي» أولًا لاستخدام GPS بدل الموقع اليدوي.',
+          'Use "Update my location" first to select GPS instead of a manual location.'))));
+      return;
+    }
+    if (_backgroundGranted) return;
+    // Android 11+ requires users to choose "Allow all the time" in App Info.
+    // Do not request persistent tracking permission without an explicit tap.
+    final opened = await Geolocator.openAppSettings();
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr(
+          'تعذر فتح إعدادات أذونات الموقع.', 'Unable to open location permissions.'))));
+    }
+  }
   Future<void> _resolve(double a, double b) async {
     try {
+      final savedName = await _savedPrayerPlaceName(a, b);
+      if (savedName != null) { place = savedName; return; }
       final marks = await _placemarksInAppLanguage(a, b);
       if (marks.isNotEmpty) {
         final m = marks.first;
@@ -474,6 +517,9 @@ class _LocationSettingsPageState extends State<LocationSettingsPage> {
       final updatedLatitude = position.latitude;
       final updatedLongitude = position.longitude;
       final p = await QoootPrefs.instance();
+      await p.setString('prayer_location_source', 'gps');
+      await p.remove('prayer_location_name_ar');
+      await p.remove('prayer_location_name_en');
       await p.setDouble('prayer_latitude', updatedLatitude);
       await p.setDouble('prayer_longitude', updatedLongitude);
       appPrayerCoordinates.value = (
@@ -504,6 +550,37 @@ class _LocationSettingsPageState extends State<LocationSettingsPage> {
           if (lat != null && lon != null) ...[const SizedBox(height: 8), SelectableText(isEnglish ? 'Latitude: ${lat!.toStringAsFixed(5)}\nLongitude: ${lon!.toStringAsFixed(5)}' : 'خط العرض: ${lat!.toStringAsFixed(5)}\nخط الطول: ${lon!.toStringAsFixed(5)}', style: TextStyle(color: colors.onSurfaceVariant, height: 1.6))],
           const SizedBox(height: 15), SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: loading ? null : _update, icon: loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.my_location), label: Text(loading ? tr('جارٍ تحديد الموقع...') : tr('تحديث موقعي')))),
         ])),
+      const SizedBox(height: 14),
+      Card(child: ListTile(
+        leading: Icon(Icons.public, color: appPalette.icon),
+        title: Text(tr('تحديد الموقع يدويًا', 'Choose location manually')),
+        subtitle: Text(tr('الدولة ثم المحافظة أو المنطقة · بدون GPS', 'Country then region · no GPS needed')),
+        trailing: Icon(Icons.chevron_left, color: appPalette.icon),
+        onTap: loading ? null : () async {
+          final changed = await Navigator.push<bool>(context, FastPageRoute(builder: (_) => const _ManualPrayerLocationPage()));
+          if (changed == true && mounted) await _load();
+        },
+      )),
+      const SizedBox(height: 14),
+      if (defaultTargetPlatform == TargetPlatform.android)
+        Card(child: ListTile(
+        leading: Icon(Icons.my_location_outlined, color: appPalette.icon),
+        title: Text(tr('تحديث موقع الصلاة في الخلفية كل ساعة', 'Hourly background prayer location')),
+        subtitle: Text(!_gpsEnabled
+          ? tr('خدمات GPS مغلقة؛ لن يُجري التطبيق أي تحديث للموقع.', 'GPS is off; no background location checks will run.')
+          : !_gpsSource
+              ? tr('الموقع اليدوي محفوظ؛ لن يتم تغييره تلقائيًا.', 'Manual location is preserved and will not be replaced.')
+              : _backgroundGranted
+                  ? tr('مفعّل عند سماح Android. يحدث فقط مع فتح GPS وصلاحية الموقع دائمًا؛ وقد يتأخر في توفير البطارية.',
+                      'Enabled when Android permits. Requires GPS and Allow all the time; battery saving may delay the hourly job.')
+                  : tr('لتفعيله: اسمح بالوصول إلى الموقع «طوال الوقت» من إعدادات أذونات التطبيق.',
+                      'Enable "Allow all the time" in Android app location permissions.')),
+        trailing: Icon(_gpsEnabled && _gpsSource && _backgroundGranted
+            ? Icons.check_circle_outline : Icons.settings_outlined,
+            color: appPalette.icon),
+        onTap: _gpsEnabled && _gpsSource && !_backgroundGranted
+            ? _configureBackgroundGps : null,
+      )),
       const SizedBox(height: 14), Text(tr('يُستخدم الموقع لحساب مواقيت الصلاة وجدولة التنبيهات قبل الصلاة. لا يعرض التطبيق موقعك للآخرين.'), style: TextStyle(color: colors.onSurfaceVariant, height: 1.6)),
     ]));
   }
@@ -535,7 +612,70 @@ class AboutAppPage extends StatelessWidget {
           ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.email_outlined), title: Text(tr('البريد الإلكتروني', 'Email')), subtitle: const SelectableText('ahmed0elshafey0@gmail.com'), trailing: IconButton(onPressed: () => _copy(context, 'ahmed0elshafey0@gmail.com'), icon: const Icon(Icons.copy))),
           ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.link), title: const Text('LinkedIn'), subtitle: const SelectableText('linkedin.com/in/ahmed0elshafey0'), trailing: IconButton(onPressed: () => _copy(context, 'https://www.linkedin.com/in/ahmed0elshafey0'), icon: const Icon(Icons.copy))),
         ])),
+      const SizedBox(height: 14),
+      const _InstalledAppVersion(),
       const SizedBox(height: 14), Center(child: Text(tr('صُنع بعناية لخدمة الذكر اليومي', 'Made with care for daily remembrance'), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12))),
     ]));
+  }
+}
+
+/// Reads the installed APK version instead of showing a hard-coded label.
+/// Version and build number are refreshed automatically for later releases.
+class _InstalledAppVersion extends StatefulWidget {
+  const _InstalledAppVersion();
+
+  @override
+  State<_InstalledAppVersion> createState() => _InstalledAppVersionState();
+}
+
+class _InstalledAppVersionState extends State<_InstalledAppVersion> {
+  late final Future<PackageInfo> _version = PackageInfo.fromPlatform();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: Theme.of(context).dividerColor.withValues(alpha: .35),
+        ),
+      ),
+      child: FutureBuilder<PackageInfo>(
+        future: _version,
+        builder: (context, snapshot) {
+          final info = snapshot.data;
+          final label = info == null
+              ? (snapshot.hasError ? '—' : '…')
+              : '${info.version} (${info.buildNumber})';
+          return Row(
+            key: const ValueKey('about-version-single-row'),
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(Icons.info_outline_rounded, size: 20, color: appPalette.icon),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr('الإصدار الحالي', 'Current version'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                key: const ValueKey('about-installed-version'),
+                maxLines: 1,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 }

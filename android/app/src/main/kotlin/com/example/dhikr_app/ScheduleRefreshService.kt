@@ -50,10 +50,24 @@ class ScheduleRefreshService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         if (active != null) return false
         active = params
+        handler.postDelayed(timeout, 90_000L)
+        // The same hourly job refreshes GPS only when background permission and
+        // GPS-based prayer location are both enabled. Skip without requesting anything.
+        try {
+            HourlyPrayerLocation.refreshIfAllowed(applicationContext, handler) {
+                if (active === params) initializeFlutter(params)
+            }
+        } catch (error: Exception) {
+            Log.w("QooutSchedule", "Optional GPS refresh failed", error)
+            initializeFlutter(params)
+        }
+        return true
+    }
+
+    private fun initializeFlutter(params: JobParameters) {
         try {
             val loader = FlutterInjector.instance().flutterLoader()
             loader.startInitialization(applicationContext)
-            handler.postDelayed(timeout, 90_000L)
             loader.ensureInitializationCompleteAsync(applicationContext, null, handler) {
                 if (active === params) startEngine()
             }
@@ -61,7 +75,6 @@ class ScheduleRefreshService : JobService() {
             Log.e("QooutSchedule", "Could not initialize refresh", error)
             handler.post { finish(true) }
         }
-        return true
     }
 
     private fun startEngine() {

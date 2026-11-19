@@ -37,9 +37,14 @@ class AdhanPlaybackService : Service() {
         const val EXTRA_VOICE = "adhan_voice"
         const val EXTRA_PRAYER = "adhan_prayer"
         const val EXTRA_PREVIEW = "adhan_preview"
+        const val EXTRA_IGNORE_RINGER = "adhan_ignore_ringer"
+        const val EXTRA_AUDIO_ROUTE = "adhan_audio_route"
+        const val EXTRA_SUPPRESS_PREVIEW_CALLBACK = "adhan_suppress_preview_callback"
+        const val ROUTE_MEDIA = "media"
+        const val ROUTE_ALARM = "alarm"
 
         private const val TAG = "QooutAdhanPlayback"
-        private const val CHANNEL_ID = "qoout_adhan_playback_status_v3"
+        private const val CHANNEL_ID = "qoout_adhan_playback_status_priority_v4"
         private const val SERVICE_NOTIFICATION_ID = 731206
         private const val PREFS = "qoout_adhan_notification_state"
         private const val KEY_ACTIVE_ID = "active_id"
@@ -58,6 +63,8 @@ class AdhanPlaybackService : Service() {
             voice: String,
             prayer: String,
             preview: Boolean,
+            ignoreRinger: Boolean = false,
+            audioRoute: String = ROUTE_MEDIA,
         ) {
             val intent =
                 Intent(context, AdhanPlaybackService::class.java).apply {
@@ -66,6 +73,8 @@ class AdhanPlaybackService : Service() {
                     putExtra(EXTRA_VOICE, voice)
                     putExtra(EXTRA_PRAYER, prayer)
                     putExtra(EXTRA_PREVIEW, preview)
+                    putExtra(EXTRA_IGNORE_RINGER, ignoreRinger)
+                    putExtra(EXTRA_AUDIO_ROUTE, audioRoute)
                 }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -74,11 +83,17 @@ class AdhanPlaybackService : Service() {
             }
         }
 
-        fun sendCommand(context: Context, action: String, id: Int) {
+        fun sendCommand(
+            context: Context,
+            action: String,
+            id: Int,
+            suppressPreviewCallback: Boolean = false,
+        ) {
             val intent =
                 Intent(context, AdhanPlaybackService::class.java).apply {
                     this.action = action
                     putExtra(EXTRA_ID, id)
+                    putExtra(EXTRA_SUPPRESS_PREVIEW_CALLBACK, suppressPreviewCallback)
                 }
             try {
                 context.startService(intent)
@@ -97,6 +112,7 @@ class AdhanPlaybackService : Service() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (
                     !isPreview &&
+                        !ignoreRinger &&
                         activeId >= 0 &&
                         audioManager?.ringerMode != AudioManager.RINGER_MODE_NORMAL
                 ) {
@@ -118,59 +134,28 @@ class AdhanPlaybackService : Service() {
     private var hasAudioFocus = false
     private var pausedForFocus = false
     private var userMuted = false
+    // Continuous mode keeps playing on silent/vibrate (media stream is independent of the ringer).
+    private var ignoreRinger = false
     private var activeId = -1
     private var activeVoice = ""
     private var activePrayer = ""
     private var isPreview = false
     private var completionRunnable: Runnable? = null
 
-    private val audioAttributes: AudioAttributes by lazy {
-        AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-            .build()
-    }
+    private var activeRoute = ROUTE_MEDIA
 
+    private fun playbackAttributes(route: String): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(if (route == ROUTE_ALARM) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    private var audioAttributes = playbackAttributes(ROUTE_MEDIA)
+
+    // Continuous mode: the adhan must never be paused, ducked or muted because another
+    // app took audio focus. Only the "stop" action or the media volume keys affect it.
     private val focusListener =
         AudioManager.OnAudioFocusChangeListener { change ->
-            when (change) {
-                AudioManager.AUDIOFOCUS_GAIN -> {
-                    hasAudioFocus = true
-                    if (pausedForFocus && !userMuted) {
-                        pausedForFocus = false
-                        try {
-                            mediaPlayer?.let {
-                                it.start()
-                                scheduleCompletion(it.duration - it.currentPosition)
-                            }
-                        } catch (error: Exception) {
-                            reportPlaybackError(error.message ?: "تعذر استئناف الأذان")
-                        }
-                    }
-                }
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                    hasAudioFocus = false
-                    pausedForFocus = true
-                    cancelCompletion()
-                    val player = mediaPlayer
-                    if (player?.isPlaying == true) {
-                        pausedForFocus = true
-                        cancelCompletion()
-                        try {
-                            player.pause()
-                        } catch (_: Exception) {}
-                    }
-                }
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                    // Adhan is speech: keep its volume unchanged so short notification
-                    // sounds cannot duck or interrupt the recitation.
-                }
-                AudioManager.AUDIOFOCUS_LOSS -> {
-                    hasAudioFocus = false
-                    // Permanent loss requires a deliberate replay, not an automatic resume.
-                    mutePlayback()
-                }
-            }
+            hasAudioFocus = change == AudioManager.AUDIOFOCUS_GAIN
         }
 
     override fun onCreate() {
@@ -189,14 +174,16 @@ class AdhanPlaybackService : Service() {
         when (intent?.action) {
             ACTION_PLAY -> beginPlayback(intent)
             ACTION_STOP -> {
-                if (matchesActive(intent)) finishPlayback(notifyPreview = true)
+                if (matchesActive(intent)) finishPlayback(
+                    notifyPreview = !intent.getBooleanExtra(EXTRA_SUPPRESS_PREVIEW_CALLBACK, false)
+                )
                 else stopSelf(startId)
             }
-            ACTION_MUTE -> {
-                if (matchesActive(intent)) mutePlayback() else stopSelf(startId)
-            }
+            ACTION_MUTE,
             ACTION_REPLAY -> {
-                if (matchesActive(intent)) replayPlayback() else stopSelf(startId)
+                // Mute/resume was removed; ignore stale intents from older notifications.
+                if (activeId >= 0 && mediaPlayer != null) updateForegroundNotification()
+                else stopSelf(startId)
             }
             ACTION_RESTORE -> {
                 if (activeId >= 0 && mediaPlayer != null) updateForegroundNotification()
@@ -219,6 +206,8 @@ class AdhanPlaybackService : Service() {
         val voice = intent.getStringExtra(EXTRA_VOICE).orEmpty()
         val prayer = intent.getStringExtra(EXTRA_PRAYER).orEmpty()
         val preview = intent.getBooleanExtra(EXTRA_PREVIEW, false)
+        val skipRinger = intent.getBooleanExtra(EXTRA_IGNORE_RINGER, false)
+        val requestedRoute = intent.getStringExtra(EXTRA_AUDIO_ROUTE)
         try {
             // Even a rejected request must satisfy startForegroundService's contract.
             updateForegroundNotification()
@@ -227,26 +216,32 @@ class AdhanPlaybackService : Service() {
                 return
             }
 
-            if (!preview && audioManager?.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
+            if (!preview && !skipRinger && audioManager?.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
                 finishPlayback(notifyPreview = false)
                 AdhanNotificationController.showSilentNotification(this, id, prayer)
                 return
             }
-            if (activeId >= 0) finishPlayback(notifyPreview = true, stopService = false)
+            // A replacement is not a completed preview. Avoid notifying
+            // Flutter about the old recording after the new one was selected.
+            if (activeId >= 0) finishPlayback(notifyPreview = false, stopService = false)
             activeId = id
             running = true
             activeVoice = voice
             activePrayer = prayer
             isPreview = preview
+            ignoreRinger = skipRinger
+            // The selected stream must be set BEFORE creating/preparing MediaPlayer
+            // and before requesting audio focus. The normal adhan path remains media.
+            activeRoute = if ((skipRinger || preview) && requestedRoute == ROUTE_ALARM) ROUTE_ALARM else ROUTE_MEDIA
+            audioAttributes = playbackAttributes(activeRoute)
             userMuted = false
             pausedForFocus = false
             persistActiveState()
 
             // Android requires startForeground promptly after startForegroundService.
             updateForegroundNotification()
-            if (!requestAudioFocus()) {
-                throw IllegalStateException("تعذر الحصول على أولوية تشغيل الصوت من Android.")
-            }
+            // Focus is requested so other media pauses, but a refusal never blocks the adhan.
+            requestAudioFocus()
             val resourceId = AdhanRawResources.resourceId(voice)
             if (voice != AdhanRawResources.SYSTEM_NOTIFICATION && resourceId == 0 && CustomAdhanStore.file(this,voice) == null) {
                 throw IllegalStateException("ملف صوت الأذان غير موجود داخل التطبيق: $voice")
@@ -270,12 +265,7 @@ class AdhanPlaybackService : Service() {
                         setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                         setOnPreparedListener { prepared ->
                             try {
-                                if (
-                                    prepared === mediaPlayer &&
-                                        !userMuted &&
-                                        hasAudioFocus &&
-                                        !pausedForFocus
-                                ) {
+                                if (prepared === mediaPlayer) {
                                     prepared.start()
                                     scheduleCompletion(prepared.duration)
                                 }
@@ -301,7 +291,6 @@ class AdhanPlaybackService : Service() {
                     }
                 } else {
                     MediaPlayer.create(this, resourceId, audioAttributes, 0)?.apply {
-                        setAudioAttributes(audioAttributes)
                         setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                         setOnCompletionListener { finishPlayback(notifyPreview = true) }
                         setOnErrorListener { _, what, extra ->
@@ -351,7 +340,7 @@ class AdhanPlaybackService : Service() {
                 @Suppress("DEPRECATION")
                 manager.requestAudioFocus(
                     focusListener,
-                    AudioManager.STREAM_MUSIC,
+                    if (activeRoute == ROUTE_ALARM) AudioManager.STREAM_ALARM else AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
                 )
             }
@@ -371,34 +360,6 @@ class AdhanPlaybackService : Service() {
         } catch (_: Exception) {}
         hasAudioFocus = false
         pausedForFocus = false
-    }
-
-    private fun mutePlayback() {
-        if (userMuted) return
-        userMuted = true
-        cancelCompletion()
-        try {
-            if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
-        } catch (_: Exception) {}
-        abandonAudioFocus()
-        persistActiveState()
-        updateForegroundNotification()
-    }
-
-    private fun replayPlayback() {
-        val player = mediaPlayer ?: return
-        if (!requestAudioFocus()) return
-        try {
-            userMuted = false
-            pausedForFocus = false
-            player.seekTo(0)
-            player.start()
-            scheduleCompletion(player.duration)
-            persistActiveState()
-            updateForegroundNotification()
-        } catch (error: Exception) {
-            reportPlaybackError(error.message ?: "تعذر إعادة تشغيل الأذان")
-        }
     }
 
     private fun reportPlaybackError(message: String) {
@@ -457,11 +418,12 @@ class AdhanPlaybackService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val old = manager.getNotificationChannel("qoout_adhan_playback_status_v2")
+        val old = manager.getNotificationChannel("qoout_adhan_playback_status_v3")
+            ?: manager.getNotificationChannel("qoout_adhan_playback_status_v2")
         val importance =
             if (old?.importance == NotificationManager.IMPORTANCE_NONE)
                 NotificationManager.IMPORTANCE_NONE
-            else NotificationManager.IMPORTANCE_LOW
+            else NotificationManager.IMPORTANCE_HIGH
         val channel =
             NotificationChannel(CHANNEL_ID, "حالة تشغيل الأذان", importance).apply {
                 description = "إشعار ثابت للتحكم في تشغيل الأذان"
@@ -476,13 +438,9 @@ class AdhanPlaybackService : Service() {
     private fun buildNotification(): Notification {
         val title = if (isPreview) "معاينة أذان قُوت" else "حان وقت أذان $activePrayer"
         val body =
-            when {
-                userMuted -> "الأذان متوقف مؤقتًا — اضغط لاستئناف الصوت من البداية."
-                isPreview -> "تعمل المعاينة في الخلفية؛ يمكنك إيقافها من هنا."
-                else -> "يعمل الأذان في الخلفية حتى مع إطفاء الشاشة."
-            }
+            if (isPreview) "تعمل المعاينة في الخلفية؛ يمكنك إيقافها من هنا."
+            else "يعمل الأذان في الخلفية. أزرار الصوت تتحكم في مستواه، و«إيقاف» يوقفه."
         val stopIntent = actionIntent(ACTION_STOP, 10)
-        val toggleIntent = actionIntent(if (userMuted) ACTION_REPLAY else ACTION_MUTE, 11)
         val restoreIntent = actionIntent(ACTION_RESTORE, 12)
         val launch =
             packageManager.getLaunchIntentForPackage(packageName)?.apply {
@@ -510,6 +468,7 @@ class AdhanPlaybackService : Service() {
             .setContentTitle(title)
             .setContentText(body)
             .setCategory(Notification.CATEGORY_SERVICE)
+            .setPriority(Notification.PRIORITY_HIGH)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -518,12 +477,6 @@ class AdhanPlaybackService : Service() {
             .setSound(null)
             .setShowWhen(false)
             .setDeleteIntent(restoreIntent)
-            .addAction(
-                if (userMuted) android.R.drawable.ic_media_play
-                else android.R.drawable.ic_lock_silent_mode,
-                if (userMuted) "استئناف الأذان" else "كتم الأذان",
-                toggleIntent,
-            )
             .addAction(
                 android.R.drawable.ic_media_pause,
                 if (isPreview) "إيقاف المعاينة" else "إيقاف الأذان",
@@ -568,6 +521,9 @@ class AdhanPlaybackService : Service() {
         activeVoice = ""
         activePrayer = ""
         isPreview = false
+        ignoreRinger = false
+        activeRoute = ROUTE_MEDIA
+        audioAttributes = playbackAttributes(ROUTE_MEDIA)
         userMuted = false
         getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()

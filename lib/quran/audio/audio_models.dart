@@ -100,8 +100,8 @@ class QuranAudioTimings {
   }
 }
 
-/// Decide after the native clip finishes. Ayah repeat is finite (three plays),
-/// while range repeat can loop continuously; both options can work together.
+/// Decide after the native clip finishes. Ayah repeat is configurable
+/// (2–10 plays); range repeat can still loop continuously.
 class AudioStep {
   const AudioStep(this.verse, this.pass);
   final AudioVerse verse;
@@ -114,8 +114,12 @@ AudioStep? nextAudioStep({
   required bool repeatAyah,
   required bool repeatRange,
   required int pass,
+  int repeatCount = 3,
 }) {
-  if (repeatAyah && pass < 3) return AudioStep(current, pass + 1);
+  if (repeatCount < 2 || repeatCount > 10) {
+    throw RangeError.range(repeatCount, 2, 10, 'repeatCount');
+  }
+  if (repeatAyah && pass < repeatCount) return AudioStep(current, pass + 1);
   final next = repeatAyah
       ? current.next
       : AudioVerse(current.surah, quranVerseCounts[current.surah - 1]).next;

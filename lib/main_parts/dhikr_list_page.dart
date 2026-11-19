@@ -18,11 +18,25 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
   bool get isAfterPrayerList => widget.title == 'أذكار وأدعية بعد الصلاة';
   String _afterPrayerCycleId = 'not_loaded';
 
+  // The count key is computed several times per entry on every rebuild; the
+  // formatted day stamp only changes at midnight, so format it once per day.
+  int _stampDayCode = -1;
+  String _stampValue = '';
+  String _todayStamp() {
+    final now = DateTime.now();
+    final code = now.year * 10000 + now.month * 100 + now.day;
+    if (code != _stampDayCode) {
+      _stampDayCode = code;
+      _stampValue = _dateStamp(now);
+    }
+    return _stampValue;
+  }
+
   String _countKey(int index, DhikrEntry entry) {
     if (isAfterPrayerList) {
       return 'after_prayer_count_${index}_$_afterPrayerCycleId';
     }
-    final date = _dateStamp(DateTime.now());
+    final date = _todayStamp();
     return isCustomList
         ? 'dhikr_custom_count_${entry.id}_$date'
         : 'dhikr_count_${widget.title}_${index}_$date';
@@ -281,6 +295,9 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
     for (final item in entries.asMap().entries) {
       groupedEntries.putIfAbsent(item.value.category, () => []).add(item);
     }
+    // Built once per rebuild instead of once per dhikr card: ThemeData.copyWith
+    // is expensive and every counter tap rebuilds this page.
+    final tileTheme = Theme.of(context).copyWith(dividerColor: Colors.transparent);
 
     return Scaffold(
       appBar: AppBar(
@@ -408,7 +425,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                           final count = counts[key] ?? 0;
                           final isComplete = count >= entry.target;
                           final progress = (count / entry.target).clamp(0.0, 1.0).toDouble();
-                          return Container(
+                          return RepaintBoundary(child: Container(
                             margin: const EdgeInsets.only(bottom: 10),
                             child: Material(
                               color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF202D25)) : const Color(0xFFFBFCFB),
@@ -449,7 +466,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                                     ),
                                     const SizedBox(height: 10),
                                     Theme(
-                                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                      data: tileTheme,
                                       child: ExpansionTile(
                                         tilePadding: EdgeInsets.zero,
                                         childrenPadding: const EdgeInsets.only(bottom: 8),
@@ -560,7 +577,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
                                 ),
                               ),
                             ),
-                          );
+                          ));
                         }),
                       ],
                       const SizedBox(height: 8),

@@ -76,9 +76,9 @@ class _DailyDhikrPromptWidgetState extends State<_DailyDhikrPromptWidget> with W
   Widget build(BuildContext context) {
     final quote = _todayDhikrQuote();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(isEnglish ? quote.en : quote.ar, style: const TextStyle(color: Colors.white, fontSize: 18, height: 1.55, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 5),
-      Text(isEnglish ? quote.sourceEn : quote.sourceAr, style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11.5, fontWeight: FontWeight.w600)),
+      Text(homeAsciiDigits(isEnglish ? quote.en : quote.ar), style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.4, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 3),
+      Text(homeAsciiDigits(isEnglish ? quote.sourceEn : quote.sourceAr), style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11.5, fontWeight: FontWeight.w600)),
     ]);
   }
 }
@@ -94,11 +94,154 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Timer? _widgetMidnightTimer;
   Future<List<DailyHadith>>? _widgetHadithPool;
+  List<String> _homeOrder = List<String>.of(HomeLayoutPreferences.defaultOrder);
+  Set<String> _hiddenHomeSections = <String>{};
+
+  Future<void> _loadHomeLayout() async {
+    try {
+      final layout = await HomeLayoutPreferences.load();
+      if (!mounted) return;
+      setState(() {
+        _homeOrder = layout.order;
+        _hiddenHomeSections = layout.hidden;
+      });
+    } catch (error) {
+      debugPrint('Could not read Qoout home layout: $error');
+    }
+  }
+
+  Future<void> _saveHomeLayout(List<String> order, Set<String> hidden) async {
+    try {
+      await HomeLayoutPreferences.save(order, hidden);
+    } catch (error) {
+      debugPrint('Could not save Qoout home layout: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('تعذر حفظ ترتيب الرئيسية', 'Could not save home layout')),
+        ));
+      }
+    }
+  }
+
+  String _sectionTitle(String id) {
+    switch (id) {
+      case 'hadith': return tr('حديث اليوم', 'Daily hadith');
+      case 'library': return tr('المكتبة', 'Library');
+      case 'dua': return tr('الأدعية', 'Supplications');
+      case 'asma': return tr('أسماء الله الحسنى', 'Names of Allah');
+      case 'tools': return tr('أدوات تهمك', 'Useful tools');
+      default: return id;
+    }
+  }
+
+  IconData _sectionIcon(String id) {
+    switch (id) {
+      case 'hadith': return Icons.book_outlined;
+      case 'library': return Icons.library_books_outlined;
+      case 'dua': return Icons.volunteer_activism_outlined;
+      case 'asma': return Icons.auto_awesome_outlined;
+      case 'tools': return Icons.grid_view_rounded;
+      default: return Icons.widgets_outlined;
+    }
+  }
+
+  void _showHomeLayoutEditor() {
+    final draftOrder = List<String>.of(_homeOrder);
+    final draftHidden = Set<String>.of(_hiddenHomeSections);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, updateSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('تخصيص الصفحة الرئيسية', 'Customize home'),
+                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 5),
+              Text(tr('اسحب لترتيب الأقسام، وأخفِ ما لا تحتاجه. ملخص اليوم واختصارا القرآن والأذكار ثابتة بالأعلى.',
+                      'Drag to reorder sections or hide them. Today’s summary and Quran/Dhikr shortcuts always stay at the top.'),
+                  style: TextStyle(fontSize: 12, height: 1.5, color: Theme.of(sheetContext).colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 272,
+                child: ReorderableListView.builder(
+                  buildDefaultDragHandles: false,
+                  itemCount: draftOrder.length,
+                  onReorder: (oldIndex, newIndex) => updateSheet(() {
+                    if (newIndex > oldIndex) newIndex -= 1;
+                    final moved = draftOrder.removeAt(oldIndex);
+                    draftOrder.insert(newIndex, moved);
+                  }),
+                  itemBuilder: (context, index) {
+                    final section = draftOrder[index];
+                    return ListTile(
+                      key: ValueKey<String>('home_layout_$section'),
+                      dense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      leading: ReorderableDragStartListener(
+                        index: index,
+                        child: const Icon(Icons.drag_handle_rounded, size: 23),
+                      ),
+                      title: Row(children: [
+                        Icon(_sectionIcon(section), color: appPalette.icon, size: 19),
+                        const SizedBox(width: 9),
+                        Expanded(child: Text(_sectionTitle(section),
+                            style: const TextStyle(fontWeight: FontWeight.w700))),
+                      ]),
+                      subtitle: Text(draftHidden.contains(section)
+                          ? tr('مخفي', 'Hidden') : tr('ظاهر', 'Visible')),
+                      trailing: Switch.adaptive(
+                        value: !draftHidden.contains(section),
+                        onChanged: (visible) => updateSheet(() {
+                          if (visible) {
+                            draftHidden.remove(section);
+                          } else {
+                            draftHidden.add(section);
+                          }
+                        }),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(children: [
+                TextButton.icon(
+                  onPressed: () => updateSheet(() {
+                    draftOrder..clear()..addAll(HomeLayoutPreferences.defaultOrder);
+                    draftHidden.clear();
+                  }),
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  label: Text(tr('استعادة الافتراضي', 'Reset')),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: () {
+                    setState(() {
+                      _homeOrder = List<String>.of(draftOrder);
+                      _hiddenHomeSections = Set<String>.of(draftHidden);
+                    });
+                    Navigator.of(sheetContext).pop();
+                    unawaited(_saveHomeLayout(_homeOrder, _hiddenHomeSections));
+                  },
+                  child: Text(tr('حفظ', 'Save')),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadHomeLayout());
     appDailyDhikrCount.addListener(_queueWidgetRefresh);
     appPrayerCoordinates.addListener(_queueWidgetRefresh);
     appLanguage.addListener(_queueWidgetRefresh);
@@ -289,207 +432,259 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     builder: (context, _, __) => _buildLocalizedHome(context),
   );
 
+  // Keep this shortcut in sync with the appearance switch in Settings.
+  Future<void> _toggleHomeTheme() async {
+    final nextDarkMode = !appDarkMode.value;
+    appPalette.setDark(nextDarkMode);
+    appDarkMode.value = nextDarkMode;
+    try {
+      final prefs = await QoootPrefs.instance();
+      await prefs.setBool('dark_mode', nextDarkMode);
+    } catch (error) {
+      debugPrint('Could not save Qoout appearance from home: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('تعذر حفظ إعداد المظهر', 'Could not save appearance')),
+        ));
+      }
+    }
+  }
+
+  // The same light hairline border used by the Daily Hadith card.
+  Border _homeCardBorder(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return Border.all(
+      color: theme.colorScheme.outlineVariant.withValues(alpha: isDark ? .16 : .24),
+      width: 1.2,
+    );
+  }
+
   Widget _buildLocalizedHome(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dhikrIconBackground = isDark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC);
-    final dhikrIconForeground = isDark ? const Color(0xFFD9C49A) : green;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
       children: [
-        Row(
-          children: [
-            const ProfileAvatar(size: 50),
-            const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(isEnglish ? 'Qoout' : 'قُوت', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
-              Text(tr('طمأنينة لقلبك في كل يوم', 'Peace for your heart every day'), maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            ])),
-            IconButton(
-              tooltip: tr('إعدادات التنبيهات'),
-              onPressed: () => Navigator.push(context, FastPageRoute(builder: (_) => const NotificationSettingsPage())),
-              icon: Icon(Icons.notifications_none_rounded, color: Theme.of(context).colorScheme.onSurface),
+        Row(children: [
+          const ProfileAvatar(size: 48),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(isEnglish ? 'Qoout' : 'قُوت',
+              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800,
+                  color: Theme.of(context).colorScheme.onSurface)),
+            Text(tr('طمأنينة لقلبك في كل يوم', 'Peace for your heart every day'),
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ])),
+          IconButton(
+            tooltip: tr('تخصيص الرئيسية', 'Customize home'),
+            onPressed: _showHomeLayoutEditor,
+            icon: Icon(Icons.tune_rounded, color: appPalette.icon),
+          ),
+          ValueListenableBuilder<bool>(
+            valueListenable: appDarkMode,
+            builder: (context, dark, _) => IconButton(
+              tooltip: dark
+                  ? tr('الوضع الداكن — التبديل إلى الفاتح', 'Dark mode — switch to light')
+                  : tr('الوضع الفاتح — التبديل إلى الداكن', 'Light mode — switch to dark'),
+              onPressed: _toggleHomeTheme,
+              icon: Icon(
+                dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                color: appPalette.icon,
+              ),
             ),
-          ],
-        ),
-        const SizedBox(height: 22),
+          ),
+        ]),
+        const SizedBox(height: 14),
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(17, 15, 17, 14),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [darkGreen, green], begin: Alignment.topRight, end: Alignment.bottomLeft),
-            borderRadius: BorderRadius.circular(24),
+            gradient: LinearGradient(colors: [darkGreen, green],
+                begin: Alignment.topRight, end: Alignment.bottomLeft),
+            borderRadius: BorderRadius.circular(23),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const HomeDateLabel(),
-            const SizedBox(height: 18),
+            const SizedBox(height: 11),
             const _DailyDhikrPromptWidget(),
-            const SizedBox(height: 6),
-            Text(tr('اجعل لسانك رطبًا بذكر الله تعالى'), style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 13)),
-            const SizedBox(height: 20),
+            const SizedBox(height: 3),
+            Text(tr('اجعل لسانك رطبًا بذكر الله تعالى',
+                    'Keep your tongue moist with the remembrance of Allah'),
+                style: TextStyle(color: Colors.white.withValues(alpha: .82), fontSize: 12)),
+            const SizedBox(height: 12),
             Row(children: [
-              const DailyDhikrMetric(),
-              const SizedBox(width: 24),
+              DailyDhikrMetric(onTap: () => widget.onNavigate(1)),
+              const SizedBox(width: 12),
               const PrayerSummaryMetric(),
             ]),
-            const SizedBox(height: 16),
+            const SizedBox(height: 11),
             const DailyDhikrProgress(),
           ]),
         ),
-        const SizedBox(height: 20),
-        const RepaintBoundary(child: DailyHadithCard(key: PageStorageKey<String>('qoout-home-daily-hadith'))),
-        const SizedBox(height: 14),
-        _quranLibraryButton(context),
-        const SizedBox(height: 14),
-        _hadithLibraryButton(context),
-        const SizedBox(height: 12),
-        const DuaLibraryShortcut(),
-        const SizedBox(height: 25),
-        SectionHeading(title: tr('ابدأ يومك بالذكر'), subtitle: tr('اختر القسم الذي ترغب في البدء به')),
         const SizedBox(height: 13),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final sharedCardHeight = _featureGridExtent(context, constraints.maxWidth);
-            return GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              // All four cards share the measured height of the tallest card.
-              // The height follows the selected app text scale and language.
-              mainAxisExtent: sharedCardHeight,
-              children: [
-                FeatureCard(icon: Icons.wb_sunny_outlined, title: tr('أذكار الصباح'), detail: tr('ابدأ يومك بذكر الله تعالى'), color: const Color(0xFFE9F2EC), iconBackgroundColor: dhikrIconBackground, iconColor: dhikrIconForeground, onTap: () => _open(context, 'أذكار الصباح')),
-                FeatureCard(icon: Icons.nightlight_outlined, title: tr('أذكار المساء'), detail: tr('اختم يومك بالذكر والسكينة'), color: const Color(0xFFE9F2EC), iconBackgroundColor: dhikrIconBackground, iconColor: dhikrIconForeground, onTap: () => _open(context, 'أذكار المساء')),
-                FeatureCard(icon: Icons.auto_stories_outlined, title: tr('أذكار من السنة'), detail: tr('أذكار مأثورة عن النبي ﷺ'), color: const Color(0xFFE9F2EC), iconBackgroundColor: dhikrIconBackground, iconColor: dhikrIconForeground, onTap: () => _open(context, 'أذكار من السنة')),
-                FeatureCard(icon: Icons.mosque_outlined, title: tr('أذكار وأدعية بعد الصلاة'), detail: tr('ورد ما بعد الصلاة ويتجدد عند الأذان التالي'), color: const Color(0xFFE9F2EC), iconBackgroundColor: dhikrIconBackground, iconColor: dhikrIconForeground, onTap: () => _open(context, 'أذكار وأدعية بعد الصلاة')),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-        FeatureCard(
-          horizontal: true,
-          icon: Icons.edit_note_rounded,
-          title: tr('أذكاري الخاصة'),
-          detail: tr('أضف أذكارك المفضلة'),
-          color: const Color(0xFFE9F2EC),
-          iconBackgroundColor: dhikrIconBackground,
-          iconColor: dhikrIconForeground,
-          onTap: () => _open(context, 'أذكاري الخاصة'),
-        ),
-        const SizedBox(height: 12),
-        FeatureCard(
-          horizontal: true,
-          icon: Icons.fingerprint_rounded,
-          title: tr('تسابيح', 'Tasbih'),
-          detail: tr('تسابيح نبوية مع عداد للجلسة وإجمالي محفوظ', 'Prophetic remembrances with session and lifetime counters'),
-          color: const Color(0xFFE9F2EC),
-          iconBackgroundColor: dhikrIconBackground,
-          iconColor: dhikrIconForeground,
-          onTap: () => _open(context, 'تسابيح'),
-        ),
-        const SizedBox(height: 24),
-        SectionHeading(title: tr('أدوات تهمك'), subtitle: tr('كل ما تحتاجه في مكان واحد')),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: _smallTool(context, Icons.explore_outlined, 'اتجاه القبلة', 'تعرّف على اتجاه الكعبة المشرفة', () => openQiblaScreen(context))),
-          const SizedBox(width: 12),
-          Expanded(child: _smallTool(context, Icons.mosque_outlined, 'مواقيت الصلاة', 'اطّلع على مواقيت الصلوات', () => widget.onNavigate(3))),
-        ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: _smallTool(context, Icons.format_list_numbered_rounded, 'أسماء الله الحسنى', 'تعرّف على الأسماء ومعانيها', () => Navigator.push(context, FastPageRoute(builder: (_) => const AsmaUlHusnaPage())))),
-          const SizedBox(width: 12),
-          Expanded(child: _smallTool(context, Icons.calendar_month_rounded, 'التقويم الهجري والميلادي', 'تابع التواريخ والأعياد والمناسبات', () => Navigator.push(context, FastPageRoute(builder: (_) => const CalendarPage())))),
-        ]),
-        const SizedBox(height: 12),
-        FeatureCard(
-          horizontal: true,
-          icon: Icons.account_balance_wallet_outlined,
-          title: tr('حاسبة الزكاة'),
-          detail: tr('احسب زكاة أموالك ومدخراتك'),
-          color: const Color(0xFFF1EEE8),
-          iconColor: gold,
-          iconSize: 25,
-          showIconBackground: false,
-          showShadow: false,
-          onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => const ZakatCalculatorPage())),
-        ),
+        _homeQuickAccessRow(context),
+        for (final section in _homeOrder)
+          if (!_hiddenHomeSections.contains(section))
+            Padding(
+              key: ValueKey<String>('dashboard_section_$section'),
+              padding: const EdgeInsets.only(top: 13),
+              child: _buildHomeSection(context, section),
+            ),
       ],
     );
   }
 
-  double _featureGridExtent(BuildContext context, double availableWidth) {
-    const cardGap = 12.0;
-    const horizontalPadding = 13.0;
-    final cardWidth = (availableWidth - cardGap) / 2;
-    final textWidth = (cardWidth - horizontalPadding * 2).clamp(80.0, 1000.0).toDouble();
-    final direction = Directionality.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    const titleStyle = TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, height: 1.2);
-    const detailStyle = TextStyle(fontSize: 12, height: 1.3);
-    const content = <(String, String)>[
-      ('أذكار الصباح', 'ابدأ يومك بذكر الله تعالى'),
-      ('أذكار المساء', 'اختم يومك بالذكر والسكينة'),
-      ('أذكار من السنة', 'أذكار مأثورة عن النبي ﷺ'),
-      ('أذكار وأدعية بعد الصلاة', 'ورد ما بعد الصلاة ويتجدد عند الأذان التالي'),
-    ];
-    var tallestContent = 0.0;
-    for (final item in content) {
-      final titlePainter = TextPainter(
-        text: TextSpan(text: tr(item.$1), style: titleStyle),
-        textDirection: direction,
-        textScaler: scaler,
-      )..layout(maxWidth: textWidth);
-      final detailPainter = TextPainter(
-        text: TextSpan(text: tr(item.$2), style: detailStyle),
-        textDirection: direction,
-        textScaler: scaler,
-      )..layout(maxWidth: textWidth);
-      final requiredHeight = 48 + 10 + titlePainter.height + 5 + detailPainter.height;
-      if (requiredHeight > tallestContent) tallestContent = requiredHeight;
-    }
-    // 26px vertical card padding plus content. A tiny safety allowance avoids
-    // fractional-pixel overflow on devices with non-integer display scaling.
-    return (tallestContent + 28).ceilToDouble();
+  Widget _homeQuickAccessRow(BuildContext context) => Row(children: [
+    Expanded(
+      flex: 6,
+      child: _homeQuickCard(
+        context: context,
+        icon: Icons.menu_book_rounded,
+        customIcon: QooutAyahIcon(color: appPalette.icon, size: 27),
+        title: tr('القرآن الكريم', 'Holy Quran'),
+        subtitle: tr('تابع من آخر موضع', 'Continue reading'),
+        onTap: () => Navigator.of(context).push<QuranReaderExit>(
+            FastPageRoute<QuranReaderExit>(builder: (_) => const QuranHomePage())),
+      ),
+    ),
+    const SizedBox(width: 11),
+    Expanded(
+      flex: 4,
+      child: _homeQuickCard(
+        context: context,
+        icon: Icons.fingerprint_rounded,
+        customIcon: SvgPicture.asset('assets/icons/prayer_beads.svg',
+          width: 28, height: 28,
+          colorFilter: ColorFilter.mode(appPalette.icon, BlendMode.srcIn)),
+        title: tr('الأذكار', 'Adhkar'),
+        subtitle: tr('جميع الأذكار', 'All adhkar'),
+        onTap: () => widget.onNavigate(1),
+      ),
+    ),
+  ]);
+
+  Widget _homeQuickCard({
+    required BuildContext context,
+    required IconData icon,
+    Widget? customIcon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 111),
+          padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: _homeCardBorder(context),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center, children: [
+            customIcon ?? Icon(icon, color: appPalette.icon, size: 28),
+            const SizedBox(height: 7),
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: theme.colorScheme.onSurface,
+                    fontSize: 15, fontWeight: FontWeight.w900)),
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11)),
+          ]),
+        ),
+      ),
+    );
   }
 
-  Widget _quranLibraryButton(BuildContext context) => InkWell(
-    onTap: () => Navigator.of(context).push<QuranReaderExit>(FastPageRoute<QuranReaderExit>(builder: (_) => const QuranHomePage())),
+  Widget _buildHomeSection(BuildContext context, String section) {
+    switch (section) {
+      case 'hadith':
+        return const RepaintBoundary(
+          child: DailyHadithCard(key: PageStorageKey<String>('qoout-home-daily-hadith')),
+        );
+      case 'library': return _hadithLibraryButton(context);
+      case 'dua': return const DuaLibraryShortcut();
+      case 'asma': return _allahNamesShortcut(context);
+      case 'tools': return _homeToolsSection(context);
+      default: return const SizedBox.shrink();
+    }
+  }
+
+  Widget _allahNamesShortcut(BuildContext context) => InkWell(
+    onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => const AsmaUlHusnaPage())),
     borderRadius: BorderRadius.circular(18),
     child: Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .45), width: .7),
+        border: _homeCardBorder(context),
       ),
       child: Row(children: [
-        Container(
-          width: 46,
-          height: 46,
+        Container(width: 46, height: 46,
           decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(
-            Icons.menu_book_outlined,
-            color: appPalette.icon,
-            size: 25,
-          ),
-        ),
+            color: Theme.of(context).brightness == Brightness.dark
+                ? appPalette.tone(const Color(0xFF263C30)) : const Color(0xFFE9F2EC),
+            borderRadius: BorderRadius.circular(14)),
+          child: Center(child: QooutAllahNamesIcon(color: appPalette.icon, size: 29))),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('القرآن الكريم', 'The Holy Quran'), maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface, fontSize: 15.5)),
+          Text(tr('أسماء الله الحسنى', 'Names of Allah'),
+            style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface)),
           const SizedBox(height: 4),
-          Text(tr('تابع القراءة من آخر موضع وصلت إليه', 'Continue reading from your last position'), maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.35)),
+          Text(tr('تعرّف على الأسماء ومعانيها', 'Explore the names and their meanings'),
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ])),
-        Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+          color: Theme.of(context).colorScheme.onSurfaceVariant),
       ]),
     ),
+  );
+
+  Widget _homeToolsSection(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 12),
+      SectionHeading(title: tr('أدوات تهمك', 'Useful tools'),
+          subtitle: tr('كل ما تحتاجه في مكان واحد', 'Everything in one place')),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: _smallTool(context, Icons.explore_outlined,
+            'اتجاه القبلة', 'تعرّف على اتجاه الكعبة المشرفة', () => openQiblaScreen(context))),
+        const SizedBox(width: 12),
+        Expanded(child: _smallTool(context, Icons.mosque_outlined,
+            'مواقيت الصلاة', 'اطّلع على مواقيت الصلوات', () => widget.onNavigate(3))),
+      ]),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: _smallTool(context, Icons.radio_rounded,
+            'الراديو الإسلامي', 'استمع إلى الإذاعات مباشر', () =>
+                Navigator.push(context, FastPageRoute(builder: (_) => const IslamicRadioPage())))),
+        const SizedBox(width: 12),
+        Expanded(child: _smallTool(context, Icons.calendar_month_rounded,
+            'التقويم الهجري والميلادي', 'تابع التواريخ والأعياد والمناسبات', () =>
+                Navigator.push(context, FastPageRoute(builder: (_) => const CalendarPage())))),
+      ]),
+      const SizedBox(height: 12),
+      FeatureCard(
+        horizontal: true,
+        icon: Icons.account_balance_wallet_outlined,
+        title: tr('حاسبة الزكاة', 'Zakat calculator'),
+        detail: tr('احسب زكاة أموالك ومدخراتك', 'Calculate zakat on your savings'),
+        color: const Color(0xFFF1EEE8),
+        iconColor: gold,
+        iconSize: 25,
+        showIconBackground: false,
+        showShadow: false,
+        subtleHomeBorder: true,
+        onTap: () => Navigator.push(context,
+            FastPageRoute(builder: (_) => const ZakatCalculatorPage())),
+      ),
+    ],
   );
 
   Widget _hadithLibraryButton(BuildContext context) => InkWell(
@@ -497,9 +692,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     borderRadius: BorderRadius.circular(18),
     child: Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .45), width: .7)),
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(18), border: _homeCardBorder(context)),
       child: Row(children: [
-        Container(width: 46, height: 46, decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC), borderRadius: BorderRadius.circular(14)), child: Icon(Icons.auto_stories_outlined, color: appPalette.icon, size: 25)),
+        Container(width: 46, height: 46, decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC), borderRadius: BorderRadius.circular(14)), child: Icon(Icons.library_books_outlined, color: appPalette.icon, size: 25)),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('المكتبة', 'Library'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface, fontSize: 15.5)), const SizedBox(height: 4), Text(tr('حمّل كتب الحديث واقرأها دون اتصال'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.35))])),
         Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -518,7 +713,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .45), width: .7),
+          border: _homeCardBorder(context),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -545,5 +740,4 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ),
   );
 
-  void _open(BuildContext context, String title) => openDhikrCollection(context, title);
 }

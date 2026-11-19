@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $projectRoot
@@ -71,9 +71,41 @@ if (Test-Path $fontPreparationScript) {
     & $fontPreparationScript
 }
 
+# Spoken reminder voices are read from sounds/ or sound/ at runtime. Gradle does not
+# validate them (unlike azan/), so report missing or misspelled files now instead of
+# discovering silent reminders on a phone. This check never stops the build.
+$spokenVoiceFiles = @(
+    'Fajr.mp3', 'Dhuhr.mp3', 'Asr.mp3', 'Maghrib.mp3', 'Isha.mp3', 'Iqama.mp3',
+    'peace_on_mohamed_1.mp3',
+    'peace_on_mohamed_Haitham_Al_Dakhin.mp3',
+    'peace_on_mohamed_Haitham_Al_Dakhin_ibrahimic_form.mp3'
+)
+foreach ($voiceFile in $spokenVoiceFiles) {
+    $voiceFound = $false
+    foreach ($voiceFolder in @('sounds', 'sound')) {
+        $voicePath = Join-Path (Join-Path $projectRoot $voiceFolder) $voiceFile
+        if (Test-Path -LiteralPath $voicePath -PathType Leaf) { $voiceFound = $true; break }
+    }
+    if (-not $voiceFound) {
+        Write-Warning "Spoken reminder sound is missing: $voiceFile (put it in sounds\ or sound\). That reminder will appear silently."
+    }
+}
+
 Write-Host ''
 Write-Host "Qoout release build - version $appVersion" -ForegroundColor Cyan
 $buildArguments = @('build', 'apk', '--release')
+# Optional constrained build for diagnosis or ARM64-only distribution.
+# By default, keep the project's original multi-ABI release behavior.
+if ($env:QOOUT_TARGET_PLATFORM) {
+    $targetPlatform = $env:QOOUT_TARGET_PLATFORM.Trim().ToLowerInvariant()
+    $allowedPlatforms = @('android-arm', 'android-arm64', 'android-x64')
+    if ($allowedPlatforms -notcontains $targetPlatform) {
+        throw "Unsupported QOOUT_TARGET_PLATFORM: $targetPlatform. Expected android-arm, android-arm64 or android-x64."
+    }
+    $buildArguments += '--target-platform'
+    $buildArguments += $targetPlatform
+    Write-Warning "Single-ABI APK build: $targetPlatform. Other Android architectures will NOT be supported by this APK."
+}
 if ($env:QOOUT_UPDATE_MANIFEST_URL) {
     $buildArguments += "--dart-define=QOOUT_UPDATE_MANIFEST_URL=$($env:QOOUT_UPDATE_MANIFEST_URL)"
     Write-Host 'Using update manifest URL from QOOUT_UPDATE_MANIFEST_URL.' -ForegroundColor DarkGray
@@ -137,3 +169,7 @@ Write-Host 'APK created successfully:' -ForegroundColor Green
 Write-Host $finalApk -ForegroundColor Green
 Write-Host "Release filename is stable across versions: $finalApkName" -ForegroundColor DarkGray
 Write-Host 'The original Flutter build output was kept unchanged.' -ForegroundColor DarkGray
+Write-Host ''
+Write-Host 'Publish release\Qoout.apk together with release\qoout_update.json from THIS build.' -ForegroundColor Yellow
+Write-Host 'Never upload an older or template qoout_update.json: the app rejects update files without a valid APK hash.' -ForegroundColor Yellow
+Write-Host 'Keep a private copy of signing-backup\debug.keystore OUTSIDE this project folder and never put it in a shared ZIP.' -ForegroundColor Yellow

@@ -295,14 +295,26 @@ internal object DhikrReminderScheduler {
             ReminderSoundService.deliver(context, row, remainingMs)
             return
         }
-        val channelId = row.getString("channelId")
+        val requestedChannel = row.getString("channelId")
+        val channelId = when (requestedChannel) {
+            "qoout_spoken_reminders_v1" -> "qoout_spoken_reminders_priority_v2"
+            "dhikr_salawat_v2" -> "dhikr_salawat_priority_v3"
+            else -> requestedChannel
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (manager.getNotificationChannel(channelId) == null) {
+                val oldChannel = if (channelId == "dhikr_salawat_priority_v3")
+                    manager.getNotificationChannel("dhikr_salawat_v2")
+                else if (channelId == "qoout_spoken_reminders_priority_v2")
+                    manager.getNotificationChannel("qoout_spoken_reminders_v1")
+                else null
                 manager.createNotificationChannel(
                     NotificationChannel(
                             channelId,
                             row.getString("channelName"),
-                            NotificationManager.IMPORTANCE_HIGH,
+                            if (oldChannel?.importance == NotificationManager.IMPORTANCE_NONE)
+                                NotificationManager.IMPORTANCE_NONE
+                            else NotificationManager.IMPORTANCE_HIGH,
                         )
                         .apply { lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC }
                 )
@@ -337,9 +349,14 @@ internal object DhikrReminderScheduler {
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setWhen(expected)
-                .setTimeoutAfter(remainingMs.coerceAtLeast(1L))
+                .setTimeoutAfter(20 * 60_000L)
                 .setContentIntent(content)
                 .setAutoCancel(true)
+                .let { ReminderSoundService.applyCountdown(it, row.optLong("countdownToMillis")) }
+                .let {
+                    ReminderSoundService.addRedApproachCountdown(
+                        it, context, row.getString("title"), row.getString("body"), row.optLong("countdownToMillis"))
+                }
                 .build()
         manager.notify(row.getInt("id"), notification)
     }

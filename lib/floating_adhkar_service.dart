@@ -214,6 +214,7 @@ class FloatingAdhkarService {
               channelDescription: isEnglish
                   ? 'High-importance, readable short remembrance notifications.'
                   : 'إشعارات أذكار قصيرة واضحة وبارزة من قُوت.',
+              timeoutAfter: 20 * 60 * 1000,
               importance: Importance.max,
               priority: Priority.max,
               category: AndroidNotificationCategory.reminder,

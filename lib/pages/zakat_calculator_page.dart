@@ -331,7 +331,7 @@ class _ZakatCalculatorPageState extends State<ZakatCalculatorPage> {
             suffixText: grams
                 ? tr('جم', 'g')
                 : price
-                    ? '$_currency/${tr('جم', 'g')}'
+                    ? '$_currency/${tr('جرام', 'g')}'
                     : _currency,
             filled: false,
             fillColor: Colors.transparent,

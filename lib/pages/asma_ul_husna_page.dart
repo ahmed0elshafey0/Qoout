@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../app_localizations.dart';
 import '../data/asma_ul_husna.dart';
+import '../app_palette.dart';
+import '../qoout_svg_icons.dart';
 
 class AsmaUlHusnaPage extends StatefulWidget {
   const AsmaUlHusnaPage({super.key});
@@ -33,7 +35,11 @@ class _AsmaUlHusnaPageState extends State<AsmaUlHusnaPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('أسماء الله الحسنى', 'The 99 Names of Allah')),
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          QooutAllahNamesIcon(color: appPalette.icon, size: 27),
+          const SizedBox(width: 9),
+          Text(tr('أسماء الله الحسنى', 'The 99 Names of Allah')),
+        ]),
         centerTitle: true,
       ),
       body: SafeArea(

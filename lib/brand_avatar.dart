@@ -2,17 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'app_palette.dart';
 
-/// The vector mark and its background follow the selected app palette.
 class QooutLogo extends StatelessWidget {
   const QooutLogo({
     super.key,
     this.size = 52,
     this.circular = false,
-    this.followTheme = true,
+    this.homeHeader = false,
   });
   final double size;
   final bool circular;
-  final bool followTheme;
+  final bool homeHeader;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -22,9 +21,11 @@ class QooutLogo extends StatelessWidget {
       height: size,
       padding: EdgeInsets.all(size * .15),
       decoration: BoxDecoration(
-        color: followTheme && appPalette.dark
-            ? Colors.black
-            : const Color(0xFF166A46),
+        color: homeHeader
+            ? (appPalette.cyan
+                  ? const Color(0xFF006E6F)
+                  : const Color(0xFF166A46))
+            : (appPalette.dark ? Colors.black : const Color(0xFF166A46)),
         shape: circular ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: circular ? null : BorderRadius.circular(size * .23),
       ),
@@ -32,7 +33,7 @@ class QooutLogo extends StatelessWidget {
         'assets/branding/qoout_logo.svg',
         fit: BoxFit.contain,
         colorFilter: ColorFilter.mode(
-          followTheme && (appPalette.dark || appPalette.light == 'gold')
+          !homeHeader && (appPalette.dark || appPalette.light == 'gold')
               ? appPalette.icon
               : Colors.white,
           BlendMode.srcIn,
@@ -47,5 +48,5 @@ class ProfileAvatar extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) =>
-      QooutLogo(size: size, circular: true, followTheme: false);
+      QooutLogo(size: size, circular: true, homeHeader: true);
 }

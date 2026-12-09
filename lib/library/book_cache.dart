@@ -22,10 +22,12 @@ class BookCatalogCache {
   bool _valid(String path, dynamic value) {
     if (!path.endsWith('.json')) return value is List;
     if (value is! Map) return false;
-    if (path.endsWith('/manifest.json'))
+    if (path.endsWith('/manifest.json')) {
       return value['files'] is List && value['page_count'] is num;
-    if (path.endsWith('/book_metadata.json'))
+    }
+    if (path.endsWith('/book_metadata.json')) {
       return value['title_ar'] is String;
+    }
     return true;
   }
 
@@ -49,8 +51,9 @@ class BookCatalogCache {
           if (old != null && !refresh) return old;
           try {
             final v = await fetch();
-            if (!_valid(path, v))
+            if (!_valid(path, v)) {
               throw const FormatException('Invalid metadata');
+            }
             await atomicBookJson(file(path), {
               'cache_schema': 1,
               'stored_at': DateTime.now().toUtc().toIso8601String(),
@@ -88,8 +91,9 @@ class BookCatalogCache {
               e.path.split(Platform.pathSeparator).last.startsWith('cache_')) {
             try {
               final m = unwrap(jsonDecode(await e.readAsString()));
-              if (m is Map && m['_catalog_path'] is String)
+              if (m is Map && m['_catalog_path'] is String) {
                 found[m['_catalog_path']] = Map<String, dynamic>.from(m);
+              }
             } catch (_) {}
           }
         }
@@ -119,7 +123,9 @@ class BookCatalogCache {
 
   Future<void> _index(String path, dynamic value) async {
     if (!path.endsWith('/book_metadata.json') &&
-        !path.endsWith('/manifest.json')) return;
+        !path.endsWith('/manifest.json')) {
+      return;
+    }
     final done = _indexWork.then((_) async {
       await _readCatalog();
       final key = path.substring(0, path.lastIndexOf('/'));

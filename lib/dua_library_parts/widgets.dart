@@ -73,9 +73,7 @@ class _DuaSectionTile extends StatelessWidget {
                 ),
               ),
               Icon(
-                isEnglish
-                    ? Icons.chevron_right_rounded
-                    : Icons.chevron_left_rounded,
+                Icons.chevron_right_rounded,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ],

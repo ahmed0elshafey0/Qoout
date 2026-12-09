@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qoout_splash_auto_green_green">#203B2C</color>
+    <color name="qoout_splash_auto_green_blue">#1F3E4E</color>
+    <color name="qoout_splash_auto_green_cyan">#004F4F</color>
+    <color name="qoout_splash_auto_blue_green">#203B2C</color>
+    <color name="qoout_splash_auto_blue_blue">#1F3E4E</color>
+    <color name="qoout_splash_auto_blue_cyan">#004F4F</color>
+    <color name="qoout_splash_auto_cyan_green">#203B2C</color>
+    <color name="qoout_splash_auto_cyan_blue">#1F3E4E</color>
+    <color name="qoout_splash_auto_cyan_cyan">#004F4F</color>
+    <color name="qoout_splash_auto_blue_custom">@color/qoout_splash_background</color>
+    <color name="qoout_splash_auto_green_custom">@color/qoout_splash_background</color>
+    <color name="qoout_splash_auto_cyan_custom">@color/qoout_splash_background</color>
+    <color name="qoout_splash_auto_custom_green">#203B2C</color>
+    <color name="qoout_splash_auto_custom_blue">#1F3E4E</color>
+    <color name="qoout_splash_auto_custom_cyan">#004F4F</color>
+</resources>

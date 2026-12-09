@@ -1,7 +1,7 @@
 # Creates a shareable source ZIP next to the project folder and leaves out secrets
 # and build output (signing keys, signing-backup, build, release, generated packages).
 # Usage: powershell -ExecutionPolicy Bypass -File tool\make_source_zip.ps1 [-Light]
-# -Light also leaves out the large local audio/font folders (azan, sounds, sound, assets\fonts).
+# -Light leaves out local MP3s and fonts while keeping the sounds folder structure.
 param([switch]$Light)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
@@ -15,8 +15,8 @@ $output = Join-Path (Split-Path -Parent $projectRoot) "Qoout_v$versionTag.zip"
 
 $excludedAnywhere = @('build', '.dart_tool', '.gradle', '.idea', '.git', 'signing-backup')
 $excludedTopLevel = @('release', 'packages')
-if ($Light) { $excludedTopLevel += @('azan', 'sounds', 'sound') }
-$excludedNames = @('*.keystore', '*.jks', 'key.properties', 'local.properties')
+$excludedTopLevel += @('azan', 'sound')
+$excludedNames = @('*.keystore', '*.jks', 'key.properties', 'local.properties', 'qoout_audio_inventory*.txt', 'qoout_audio_files*.zip')
 
 $files = Get-ChildItem -LiteralPath $projectRoot -Recurse -File -Force | Where-Object {
     $relative = $_.FullName.Substring($projectRoot.Length).TrimStart('\', '/')
@@ -25,6 +25,7 @@ $files = Get-ChildItem -LiteralPath $projectRoot -Recurse -File -Force | Where-O
     if ($directories | Where-Object { $excludedAnywhere -contains $_ }) { return $false }
     if ($directories.Count -gt 0 -and ($excludedTopLevel -contains $directories[0])) { return $false }
     if ($Light -and $relative -like 'assets*fonts*') { return $false }
+    if ($Light -and $segments[0] -eq 'sounds' -and $_.Extension -eq '.mp3') { return $false }
     foreach ($pattern in $excludedNames) { if ($_.Name -like $pattern) { return $false } }
     return $true
 }

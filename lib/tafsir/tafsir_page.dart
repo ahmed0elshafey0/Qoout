@@ -1,8 +1,11 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
+import '../qoout_svg_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:qcf_quran/qcf_quran.dart';
 import '../app_localizations.dart';
+import '../quran/qcf_verse_text.dart';
 import '../quran/reader_palette.dart';
 import '../quran/reader_typography.dart';
 import 'tafsir_catalog.dart';
@@ -94,8 +97,10 @@ class _TafsirPageState extends State<TafsirPage> {
       await const MethodChannel('com.qoout/share').invokeMethod<void>('shareText', {
         'title': tr('مشاركة التفسير', 'Share tafsir'), 'text': text});
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(tr('تعذّرت المشاركة. يمكنك تحديد النص ونسخه.', 'Could not share. You can select and copy the text.'))));
+      }
     }
   }
   Widget _card(_TafsirItem item) {
@@ -118,7 +123,7 @@ class _TafsirPageState extends State<TafsirPage> {
               if (passage.first != passage.last) Padding(padding: const EdgeInsets.only(bottom: 12),
                 child: Text('${tr('شرح مجموعة آيات', 'Commentary for a group of verses')} · ${_range(passage)}',
                   style: TextStyle(color: p.accent, fontSize: 11))),
-              SelectableText(passage.text, textDirection: TextDirection.rtl, textAlign: TextAlign.start,
+              QooutSelectableText(passage.text, textDirection: TextDirection.rtl, textAlign: TextAlign.start,
                 style: TextStyle(fontFamily: 'KFGQPC Uthman Taha Naskh', fontSize: 19, height: 1.8, color: p.text)),
             ])),
       ]));
@@ -128,29 +133,19 @@ class _TafsirPageState extends State<TafsirPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pos = position;
-    return TafsirTheme(palette: p, child: Scaffold(
-      appBar: AppBar(leading: IconButton(tooltip: tr('إغلاق', 'Close'),
-          onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded)),
-        title: Text(tr('التفسير', 'Tafsir')),
-        actions: [TextButton(onPressed: _manage, child: Text(tr('تحرير', 'Edit'), style: TextStyle(color: p.accent)))]),
-      bottomNavigationBar: Material(color: p.toolbar, child: SafeArea(top: false, child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5), child: Row(children: [
-          IconButton(tooltip: tr('الآية السابقة', 'Previous verse'), onPressed: _verseId == 1 ? null : () => _move(-1),
-            icon: Icon(Icons.arrow_back_rounded, color: _verseId == 1 ? p.muted : p.accent)),
-          Expanded(child: Text('${_name(pos.$1)}: ${quranIndicDigits(pos.$2)}', textAlign: TextAlign.center,
-            style: TextStyle(color: p.text, fontWeight: FontWeight.w700))),
-          IconButton(tooltip: tr('الآية التالية', 'Next verse'), onPressed: _verseId == 6236 ? null : () => _move(1),
-            icon: Icon(Icons.arrow_forward_rounded, color: _verseId == 6236 ? p.muted : p.accent)),
-        ])))),
-      body: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 22, 16, 20), children: [
-        Padding(padding: const EdgeInsets.fromLTRB(8, 4, 8, 36), child: Directionality(
-          textDirection: TextDirection.rtl, child: _TafsirVerse(key: ValueKey('tafsir_verse_$_verseId'), surah: pos.$1, ayah: pos.$2, palette: p))),
+    return TafsirVerseScaffold(
+      palette: p,
+      verseId: _verseId,
+      title: tr('التفسير', 'Tafsir'),
+      scroll: _scroll,
+      onMove: _move,
+      actions: [TextButton(onPressed: _manage, child: Text(tr('تحرير', 'Edit'), style: TextStyle(color: p.accent)))],
+      children: [
         if (_error != null) Center(child: TextButton(onPressed: () => unawaited(_initialize()),
           child: Text(tr('تعذر فتح الملفات. إعادة المحاولة', 'Could not open files. Retry'))))
         else if (_reading) LinearProgressIndicator(color: p.accent)
         else if (_items.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Column(children: [
-          Icon(Icons.menu_book_outlined, color: p.accent, size: 42), const SizedBox(height: 15),
+          QooutIslamIcon('tafsir', color: p.accent, size: 42), const SizedBox(height: 15),
           Text(tr('حمّل تفسيرًا أو فعّل أحد التفاسير المحمّلة ليظهر هنا.',
             'Download a tafsir or enable an installed book to read it here.'), textAlign: TextAlign.center,
             style: TextStyle(color: p.text)),
@@ -158,8 +153,133 @@ class _TafsirPageState extends State<TafsirPage> {
             icon: const Icon(Icons.download_rounded), label: Text(tr('تحميل التفاسير', 'Download tafsirs'))),
         ]))
         else ..._items.map(_card),
-      ]),
-    ));
+      ],
+    );
+  }
+}
+
+/// Shared verse, navigation and reader layout for Tafsir and Ayah Sciences.
+class TafsirVerseScaffold extends StatelessWidget {
+  const TafsirVerseScaffold({
+    super.key,
+    required this.palette,
+    required this.verseId,
+    required this.title,
+    required this.scroll,
+    required this.onMove,
+    required this.children,
+    this.actions,
+    this.header,
+    this.onHorizontalSwipe,
+  });
+
+  final QuranReaderPalette palette;
+  final int verseId;
+  final String title;
+  final ScrollController scroll;
+  final ValueChanged<int> onMove;
+  final List<Widget> children;
+  final List<Widget>? actions;
+  final Widget? header;
+  final ValueChanged<int>? onHorizontalSwipe;
+
+  @override
+  Widget build(BuildContext context) {
+    final (surah, ayah) = tafsirVersePosition(verseId);
+    final name = isEnglish ? getSurahNameEnglish(surah) : getSurahNameArabic(surah);
+    final p = palette;
+    final verseList = ListView(
+      controller: scroll,
+      primary: false,
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 20),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 36),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: _TafsirVerse(key: ValueKey(verseId), surah: surah, ayah: ayah, palette: p),
+          ),
+        ),
+        ...children,
+      ],
+    );
+    final swipe = onHorizontalSwipe;
+    final verseBody = swipe == null
+        ? verseList
+        : _ReaderSwipeRegion(onSwipe: swipe, child: verseList);
+    return TafsirTheme(
+      palette: p,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: tr('إغلاق', 'Close'),
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(Icons.close_rounded),
+          ),
+          title: Text(title),
+          actions: actions,
+        ),
+        bottomNavigationBar: Material(
+          color: p.toolbar,
+          child: SafeArea(top: false, child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            child: Row(children: [
+              IconButton(
+                tooltip: tr('الآية السابقة', 'Previous verse'),
+                onPressed: verseId == 1 ? null : () => onMove(-1),
+                icon: Icon(Icons.arrow_back_rounded, color: verseId == 1 ? p.muted : p.accent),
+              ),
+              Expanded(child: Text('$name: ${quranIndicDigits(ayah)}',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.text, fontWeight: FontWeight.w700))),
+              IconButton(
+                tooltip: tr('الآية التالية', 'Next verse'),
+                onPressed: verseId == 6236 ? null : () => onMove(1),
+                icon: Icon(Icons.arrow_forward_rounded, color: verseId == 6236 ? p.muted : p.accent),
+              ),
+            ]),
+          )),
+        ),
+        body: header == null
+            ? verseBody
+            : Column(children: [header!, Expanded(child: verseBody)]),
+      ),
+    );
+  }
+}
+
+/// Swipe over the reading area while the section bar keeps its own scrolling.
+class _ReaderSwipeRegion extends StatefulWidget {
+  const _ReaderSwipeRegion({required this.onSwipe, required this.child});
+
+  final ValueChanged<int> onSwipe;
+  final Widget child;
+
+  @override
+  State<_ReaderSwipeRegion> createState() => _ReaderSwipeRegionState();
+}
+
+class _ReaderSwipeRegionState extends State<_ReaderSwipeRegion> {
+  double _distance = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: (_) => _distance = 0,
+      onHorizontalDragUpdate: (details) => _distance += details.delta.dx,
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        final hasDistance = _distance.abs() >= 48;
+        final isFlick = _distance.abs() >= 12 &&
+            velocity.abs() >= 350 && velocity.sign == _distance.sign;
+        if (!hasDistance && !isFlick) return;
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        final forward = rtl ? _distance > 0 : _distance < 0;
+        widget.onSwipe(forward ? 1 : -1);
+      },
+      child: widget.child,
+    );
   }
 }
 
@@ -170,10 +290,11 @@ class _TafsirVerse extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final family = 'QCF_P${getPageNumber(surah, ayah).toString().padLeft(3, '0')}';
-    return Semantics(label: getVerse(surah, ayah, verseEndSymbol: true), excludeSemantics: true,
+    final verse = reflowQcfVerse(getVerseQCF(surah, ayah, verseEndSymbol: false));
+    return QcfVerseText(surah: surah, ayah: ayah, fallbackStyle: TextStyle(color: palette.text, fontSize: 26, height: 1.8), child: Semantics(label: getVerse(surah, ayah, verseEndSymbol: true), excludeSemantics: true,
       child: RichText(textDirection: TextDirection.rtl, textAlign: TextAlign.center,
-        text: TextSpan(text: getVerseQCF(surah, ayah, verseEndSymbol: false).replaceAll(RegExp(r'[\r\n]+'), ' '),
-          style: TextStyle(fontFamily: family, package: 'qcf_quran', fontSize: 26, height: 1.8, color: palette.text),
-          children: [TextSpan(text: getVerseNumberQCF(surah, ayah), style: TextStyle(color: palette.marker))])));
+        text: TextSpan(text: '$verse\u2060',
+          style: TextStyle(fontFamily: family, fontSize: 26, height: 1.8, color: palette.text),
+          children: [TextSpan(text: getVerseNumberQCF(surah, ayah), style: TextStyle(color: palette.marker))]))));
   }
 }

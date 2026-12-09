@@ -1,5 +1,6 @@
 import 'qoout_prefs.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'qoout_numerals.dart';
 import 'package:flutter/services.dart';
 import 'adhan_voice_catalog.dart';
 import 'adhan_audio_service.dart';

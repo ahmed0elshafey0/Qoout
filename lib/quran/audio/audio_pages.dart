@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../qoout_svg_icons.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../qoout_numerals.dart';
 import 'package:qcf_quran/qcf_quran.dart';
 
 import '../../app_localizations.dart';
@@ -30,6 +32,9 @@ class QuranRecitersPage extends StatelessWidget {
         builder: (context, _) => ListView(children: [
           ListTile(
             key: const ValueKey('tafsir_audio_entry'),
+            leading: QuranAudioController.instance.mukhtasar
+                ? Icon(Icons.check_circle, color: palette.accent)
+                : QooutIslamIcon('listening', color: palette.accent),
             contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             title: Text(tr('المختصر الصوتي', 'Audio Mukhtasar'),
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
@@ -51,9 +56,9 @@ class QuranRecitersPage extends StatelessWidget {
             _reciterTile(context, quranReciterById(id), palette),
           const Divider(),
           ListTile(
-            leading: Icon(Icons.people_outline, color: palette.accent),
+            leading: QooutIslamIcon('qari', color: palette.accent),
             title: Text(tr('قارئ آخر', 'Another reciter')),
-            trailing: const Icon(Icons.chevron_left),
+            trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               final selected = await Navigator.push<QuranReciter>(context,
                 MaterialPageRoute(builder: (_) => _AllRecitersPage(palette: palette)));
@@ -76,7 +81,9 @@ Widget _reciterTile(BuildContext context, QuranReciter reader, QuranReaderPalett
   return ListTile(
     minVerticalPadding: 16,
     tileColor: selected ? palette.accent.withValues(alpha: .09) : null,
-    leading: Icon(selected ? Icons.check_circle : Icons.headphones_outlined, color: palette.accent),
+    leading: selected
+        ? Icon(Icons.check_circle, color: palette.accent)
+        : QooutIslamIcon('qari', color: supported ? palette.accent : palette.muted),
     title: Text(reader.label),
     subtitle: Text(supported ? reader.recording : tr('توقيت الآيات غير متاح لهذا التسجيل', 'Verse timings unavailable for this recording')),
     enabled: supported,
@@ -106,11 +113,11 @@ class _AllRecitersState extends State<_AllRecitersPage> {
   void dispose() { scroll.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
-    final readers = quranReciters.where((r) => r.timingId != null).where((r) => reciterSearchKey(r.name).contains(reciterSearchKey(query))).toList()
-      ..sort((a,b) => reciterSearchKey(a.name).compareTo(reciterSearchKey(b.name)));
+    final readers = quranReciters.where((r) => r.timingId != null).where((r) => reciterSearchKey('${r.name} ${r.englishName}').contains(reciterSearchKey(query.trim()))).toList()
+      ..sort((a,b) => reciterSearchKey(a.label).compareTo(reciterSearchKey(b.label)));
     final groups = <String, List<QuranReciter>>{};
     for (final reader in readers) {
-      final letter = reciterSearchKey(reader.name).substring(0,1);
+      final letter = reciterSearchKey(reader.label).substring(0,1);
       groups.putIfAbsent(letter, () => []).add(reader);
       keys.putIfAbsent(letter, () => GlobalKey());
     }
@@ -127,8 +134,10 @@ class _AllRecitersState extends State<_AllRecitersPage> {
           children: [for (final letter in groups.keys) TextButton(
             onPressed: () {
               final target = keys[letter]?.currentContext;
-              if (target != null) Scrollable.ensureVisible(target,
+              if (target != null) {
+                Scrollable.ensureVisible(target,
                 duration: const Duration(milliseconds: 300), alignment: 0);
+              }
             }, child: Text(letter),
           )],
         )),
@@ -231,13 +240,13 @@ class _QuranRecitationSettingsPageState
               ListTile(
                 title: Text(tr('من', 'From')),
                 subtitle: Text(audioVerseLabel(start)),
-                trailing: const Icon(Icons.chevron_left),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: c.mukhtasarWholeSurah ? null : () => _choose(true),
               ),
               ListTile(
                 title: Text(tr('إلى', 'To')),
                 subtitle: Text(audioVerseLabel(end)),
-                trailing: const Icon(Icons.chevron_left),
+                trailing: const Icon(Icons.chevron_right),
                 onTap: c.mukhtasarWholeSurah ? null : () => _choose(false),
               ),
               if (start.compareTo(end) > 0)

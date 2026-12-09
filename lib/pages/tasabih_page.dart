@@ -1,5 +1,6 @@
 import '../app_palette.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import 'package:flutter/services.dart';
 
 import '../app_localizations.dart';
@@ -82,7 +83,7 @@ class _TasabihPageState extends State<TasabihPage> {
                         child: Text(isEnglish ? entry.sourceEn : entry.sourceAr,
                             style: const TextStyle(fontSize: 11)),
                       ),
-                      trailing: Icon(isEnglish ? Icons.chevron_right : Icons.chevron_left),
+                      trailing: Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(FastPageRoute(
                         builder: (_) => TasbihSessionPage(entry: entry),
                       )),

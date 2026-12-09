@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import '../app_localizations.dart';
 import '../data/asma_ul_husna.dart';
 import '../app_palette.dart';

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart';
 
 import 'data/daily_hadiths.dart';
@@ -136,10 +137,13 @@ Future<List<DailyHadith>> loadDailyHadiths() {
   return _dailyHadithPoolFuture ??= _loadDailyHadithPool();
 }
 
+List<DailyHadith> _decodeHadithPool(String raw) =>
+    parseProvidedDailyHadiths(jsonDecode(raw));
+
 Future<List<DailyHadith>> _loadDailyHadithPool() async {
   try {
     final raw = await rootBundle.loadString('assets/data/ahadith.json');
-    final supplied = parseProvidedDailyHadiths(jsonDecode(raw));
+    final supplied = await compute(_decodeHadithPool, raw);
     if (supplied.isNotEmpty) {
       return List<DailyHadith>.unmodifiable(supplied);
     }

@@ -8,9 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../lib/library/islamic_library.dart';
-import '../lib/library/library_style.dart';
-import '../lib/library/book_database.dart';
+import 'package:qoout/library/islamic_library.dart';
+import 'package:qoout/library/library_style.dart';
+import 'package:qoout/library/book_database.dart';
 
 class _Paths extends PathProviderPlatform {
   _Paths(this.path);
@@ -98,7 +98,7 @@ void main() {
     await workerSettle(t);
   }
 
-  for (final dark in [false, true])
+  for (final dark in [false, true]) {
     testWidgets(
       'reader panels match appearance and preserve font controls dark=$dark',
       (t) async {
@@ -191,6 +191,7 @@ void main() {
         );
       },
     );
+  }
   testWidgets(
     'text taps toggle immersive reading and reversed arrows keep their actions',
     (t) async {

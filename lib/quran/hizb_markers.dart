@@ -246,9 +246,14 @@ const quranRubStarts = <(int, int)>[
   (100, 9),
 ];
 
+final quranHizbStarts = List<(int, int)>.unmodifiable([
+  for (var i = 0; i < quranRubStarts.length; i += 4) quranRubStarts[i],
+]);
+
 class QuranHizbMarker {
   const QuranHizbMarker(this.hizb, this.quarter);
   final int hizb;
+
   /// 0 = start, 1 = quarter, 2 = half, 3 = three quarters.
   final int quarter;
   String get fraction => const ['', '١/٤', '١/٢', '٣/٤'][quarter];
@@ -256,6 +261,8 @@ class QuranHizbMarker {
 
 final Map<int, QuranHizbMarker> quranHizbMarkersByPage = {
   for (var i = 0; i < quranRubStarts.length; i++)
-    getPageNumber(quranRubStarts[i].$1, quranRubStarts[i].$2):
-      QuranHizbMarker(i ~/ 4 + 1, i % 4),
+    getPageNumber(quranRubStarts[i].$1, quranRubStarts[i].$2): QuranHizbMarker(
+      i ~/ 4 + 1,
+      i % 4,
+    ),
 };

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/quran/audio/audio_engine.dart';
-import '../lib/radio/radio_catalog.dart';
-import '../lib/radio/radio_page.dart';
+import 'package:qoout/quran/audio/audio_engine.dart';
+import 'package:qoout/radio/radio_catalog.dart';
+import 'package:qoout/radio/radio_page.dart';
 
 void main() {
   testWidgets('radio player has three ordered controls and inline volume', (tester) async {

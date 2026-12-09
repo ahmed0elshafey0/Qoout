@@ -13,6 +13,8 @@ if ($flutterCommand) {
     throw 'Flutter was not found in PATH or at C:\src\flutter\bin\flutter.bat.'
 }
 
+& (Join-Path $projectRoot 'apply_qcf_performance_patch.ps1')
+& (Join-Path $projectRoot 'prepare_fonts.ps1')
 & $flutterExecutable pub get
 if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed.' }
 

@@ -4,9 +4,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/library/book_database.dart';
-import '../lib/library/book_files.dart';
-import '../lib/library/book_cache.dart';
+import 'package:qoout/library/book_database.dart';
+import 'package:qoout/library/book_files.dart';
+import 'package:qoout/library/book_cache.dart';
 
 void main() {
   late Directory root;
@@ -73,7 +73,7 @@ void main() {
       expect(await File('${root.path}/catalog_index_dirty').exists(), false);
     },
   );
-  for (final phase in [0, 1, 2, 3, 4])
+  for (final phase in [0, 1, 2, 3, 4]) {
     test(
       'recovery restores old book pair at interruption phase $phase',
       () async {
@@ -87,8 +87,9 @@ void main() {
           'record': true,
         });
         if (phase >= 1) await f('.db').rename(f('.previous.db').path);
-        if (phase >= 2)
+        if (phase >= 2) {
           await f('.installed.json').rename(f('.previous.json').path);
+        }
         if (phase >= 3) await f('.partial.db').rename(f('.db').path);
         if (phase >= 4) await f('.next.json').rename(f('.installed.json').path);
         await BookInstallTransactions(root).recoverAll();
@@ -97,6 +98,7 @@ void main() {
         expect(await f('.installing.json').exists(), false);
       },
     );
+  }
   test(
     'incomplete first install is removed and committed book survives restart',
     () async {

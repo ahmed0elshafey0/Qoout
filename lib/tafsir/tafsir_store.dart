@@ -131,9 +131,20 @@ class TafsirStore extends ChangeNotifier {
     final ids = tafsirCatalog.map((e) => e.id).toSet();
     _order = {...saved.where(ids.contains), ...ids}.toList();
     _hidden.addAll((prefs.getStringList(_hiddenKey) ?? []).where(ids.contains));
+    await _scanInstalled();
+    ready = true; loadError = null; notifyListeners();
+  }
+
+  Future<void> refreshAfterImport() async {
+    await load();
+    await _scanInstalled();
+    notifyListeners();
+  }
+
+  Future<void> _scanInstalled() async {
     for (final e in tafsirCatalog) {
       if (await File(_path(e, partial: true)).exists()) _partials.add(e.id);
-      if (!await File(_path(e)).exists()) continue;
+      if (_installed.contains(e.id) || !await File(_path(e)).exists()) continue;
       Database? opened;
       try {
         opened = await openDatabase(_path(e), readOnly: true);
@@ -144,7 +155,6 @@ class TafsirStore extends ChangeNotifier {
       } catch (_) { /* Invalid files are never marked downloaded. */ }
       finally { try { await opened?.close(); } catch (_) {} }
     }
-    ready = true; loadError = null; notifyListeners();
   }
 
   Future<void> _savePreferences() {

@@ -37,13 +37,15 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
       return 'after_prayer_count_${index}_$_afterPrayerCycleId';
     }
     final date = _todayStamp();
+    final storageIndex = _dhikrStorageIndex(widget.title, index);
     return isCustomList
         ? 'dhikr_custom_count_${entry.id}_$date'
-        : 'dhikr_count_${widget.title}_${index}_$date';
+        : 'dhikr_count_${widget.title}_${storageIndex}_$date';
   }
 
   String _completionKey(int index, DhikrEntry entry, DateTime date) {
-    final identity = isCustomList ? 'custom_${entry.id}' : '${widget.title}_$index';
+    final storageIndex = _dhikrStorageIndex(widget.title, index);
+    final identity = isCustomList ? 'custom_${entry.id}' : '${widget.title}_$storageIndex';
     final period = isAfterPrayerList ? _afterPrayerCycleId : _dateStamp(date);
     return 'dhikr_completed_${period}_$identity';
   }
@@ -323,7 +325,7 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
       body: loading
           ? Center(child: CircularProgressIndicator(color: appPalette.icon))
           : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 90),
+              padding: const EdgeInsets.fromLTRB(4, 20, 4, 90),
               children: [
                 Container(
                   padding: const EdgeInsets.all(18),
@@ -377,18 +379,18 @@ class _DhikrListPageState extends State<DhikrListPage> with WidgetsBindingObserv
 
                   return Container(
                     margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                    padding: const EdgeInsets.fromLTRB(2, 10, 2, 4),
                     decoration: BoxDecoration(
                       color: Theme.of(context).colorScheme.surface,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .35)),
                     ),
-                    child: Column(children: [
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       InkWell(
                         borderRadius: BorderRadius.circular(12),
                         onTap: () => setState(() => _expandedGroups[group.key] = !isExpanded),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           child: Row(children: [
                             Container(width: 4, height: 25, decoration: BoxDecoration(color: groupColor, borderRadius: BorderRadius.circular(4))),
                             const SizedBox(width: 9),

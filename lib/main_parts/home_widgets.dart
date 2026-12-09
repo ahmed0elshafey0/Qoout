@@ -68,7 +68,7 @@ class _HomeDateLabelState extends State<HomeDateLabel> {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Icon(Icons.wb_sunny_outlined, color: Color(0xFFE8D7B8), size: 19),
+      const Icon(Icons.wb_sunny_outlined, color: AppPalette.featureCardGold, size: 19),
       const SizedBox(width: 8),
       Expanded(child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,7 +76,7 @@ class _HomeDateLabelState extends State<HomeDateLabel> {
           Text(homeAsciiDigits(_arabicDate(_now)), style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12)),
           const SizedBox(height: 4),
           Row(children: [
-            Icon(Icons.nightlight_round, color: Colors.white.withValues(alpha: .82), size: 14),
+            const Icon(Icons.nightlight_round, color: AppPalette.featureCardGold, size: 14),
             const SizedBox(width: 5),
             Flexible(child: Text(homeAsciiDigits(_hijriDate(_now)), overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .86), fontSize: 12))),
           ]),
@@ -88,6 +88,23 @@ class _HomeDateLabelState extends State<HomeDateLabel> {
 
 String _dateStamp(DateTime date) => '${date.year}_${date.month}_${date.day}';
 
+List<(String, DateTime)> _adjustedDhikrPrayerTimes(
+  Coordinates coordinates,
+  DateTime date, [
+  Map<String, int>? offsets,
+]) {
+  final parameters = CalculationMethod.egyptian.getParameters()
+    ..madhab = Madhab.shafi;
+  final times = PrayerTimes(coordinates, DateComponents.from(date), parameters);
+  return [
+    ('fajr', PrayerTimeAdjustments.apply(times.fajr, 'fajr', offsets)),
+    ('dhuhr', PrayerTimeAdjustments.apply(times.dhuhr, 'dhuhr', offsets)),
+    ('asr', PrayerTimeAdjustments.apply(times.asr, 'asr', offsets)),
+    ('maghrib', PrayerTimeAdjustments.apply(times.maghrib, 'maghrib', offsets)),
+    ('isha', PrayerTimeAdjustments.apply(times.isha, 'isha', offsets)),
+  ];
+}
+
 String _afterPrayerCycleStamp(SharedPreferences prefs, DateTime now) {
   final latitude = prefs.getDouble('prayer_latitude');
   final longitude = prefs.getDouble('prayer_longitude');
@@ -96,20 +113,12 @@ String _afterPrayerCycleStamp(SharedPreferences prefs, DateTime now) {
   }
 
   final coordinates = Coordinates(latitude, longitude);
-  final parameters = CalculationMethod.egyptian.getParameters()..madhab = Madhab.shafi;
   final offsets = PrayerTimeAdjustments.read(prefs);
   DateTime? latestAdhan;
   String? latestPrayer;
   for (var offset = 1; offset >= 0; offset--) {
-    final date = DateTime(now.year, now.month, now.day).subtract(Duration(days: offset));
-    final times = PrayerTimes(coordinates, DateComponents.from(date), parameters);
-    final prayers = <(String, DateTime)>[
-      ('fajr', PrayerTimeAdjustments.apply(times.fajr, 'fajr', offsets)),
-      ('dhuhr', PrayerTimeAdjustments.apply(times.dhuhr, 'dhuhr', offsets)),
-      ('asr', PrayerTimeAdjustments.apply(times.asr, 'asr', offsets)),
-      ('maghrib', PrayerTimeAdjustments.apply(times.maghrib, 'maghrib', offsets)),
-      ('isha', PrayerTimeAdjustments.apply(times.isha, 'isha', offsets)),
-    ];
+    final date = DateTime(now.year, now.month, now.day - offset);
+    final prayers = _adjustedDhikrPrayerTimes(coordinates, date, offsets);
     for (final prayer in prayers) {
       if (!prayer.$2.isAfter(now) &&
           (latestAdhan == null || prayer.$2.isAfter(latestAdhan))) {
@@ -139,7 +148,7 @@ class DailyDhikrMetric extends StatelessWidget {
         onTap: onTap,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(tr('أذكار اليوم', 'Today’s dhikr'),
-            style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+            style: const TextStyle(color: AppPalette.featureCardGold, fontSize: 11)),
           const SizedBox(height: 3),
           Text(isEnglish ? '${count.clamp(0, 30)} of 30' : '${count.clamp(0, 30)} من 30',
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
@@ -161,7 +170,7 @@ class DailyDhikrProgress extends StatelessWidget {
             value: (count / 30).clamp(0.0, 1.0).toDouble(),
             minHeight: 6,
             backgroundColor: Colors.white.withValues(alpha: .2),
-            color: const Color(0xFFE7D3AD),
+            color: AppPalette.featureCardGold,
           ),
         ),
       );
@@ -176,6 +185,10 @@ class PrayerSummaryMetric extends StatefulWidget {
 
 class _PrayerSummaryMetricState extends State<PrayerSummaryMetric> {
   DateTime _now = DateTime.now();
+
+  (double, double, DateTime, Duration)? _scheduleKey;
+  late PrayerTimes _todayTimes;
+  late PrayerTimes _tomorrowTimes;
 
   @override
   void initState() {
@@ -202,13 +215,23 @@ class _PrayerSummaryMetricState extends State<PrayerSummaryMetric> {
 
   ({String prayer, String time, String remaining}) _nextPrayerSummary(
       ({double latitude, double longitude})? coordinates) {
-    if (coordinates == null) return (
+    if (coordinates == null) {
+      return (
       prayer: isEnglish ? 'Not set' : 'غير محددة', time: '', remaining: '',
     );
+    }
 
-    final coords = Coordinates(coordinates.latitude, coordinates.longitude);
-    final params = CalculationMethod.egyptian.getParameters()..madhab = Madhab.shafi;
-    final today = PrayerTimes(coords, DateComponents.from(_now), params);
+    final date = DateTime(_now.year, _now.month, _now.day);
+    final key = (coordinates.latitude, coordinates.longitude, date, _now.timeZoneOffset);
+    if (key != _scheduleKey) {
+      final coords = Coordinates(coordinates.latitude, coordinates.longitude);
+      final params = CalculationMethod.egyptian.getParameters()..madhab = Madhab.shafi;
+      _todayTimes = PrayerTimes(coords, DateComponents.from(date), params);
+      final tomorrow = DateTime(date.year, date.month, date.day + 1);
+      _tomorrowTimes = PrayerTimes(coords, DateComponents.from(tomorrow), params);
+      _scheduleKey = key;
+    }
+    final today = _todayTimes;
     final prayers = <(String, DateTime)>[
       (tr('الفجر'), PrayerTimeAdjustments.apply(today.fajr, 'fajr')),
       (_now.weekday == DateTime.friday ? tr('الجمعة', 'Friday') : tr('الظهر'), PrayerTimeAdjustments.apply(today.dhuhr, 'dhuhr')),
@@ -226,11 +249,7 @@ class _PrayerSummaryMetricState extends State<PrayerSummaryMetric> {
     next ??= (
       tr('الفجر'),
       PrayerTimeAdjustments.apply(
-        PrayerTimes(
-          coords,
-          DateComponents.from(_now.add(const Duration(days: 1))),
-          params,
-        ).fajr,
+        _tomorrowTimes.fajr,
         'fajr',
       ),
     );
@@ -278,7 +297,7 @@ class _PrayerSummaryMetricState extends State<PrayerSummaryMetric> {
                   children: [
                     Text(tr('الصلاة القادمة', 'Next prayer'),
                       maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white.withValues(alpha: .78), fontSize: 11)),
+                      style: const TextStyle(color: AppPalette.featureCardGold, fontSize: 11)),
                     const SizedBox(height: 3),
                     // Split the name and the clock for accessibility sizes:
                     // never let the final صباحًا/مساءً marker be clipped.
@@ -303,7 +322,7 @@ class _PrayerSummaryMetricState extends State<PrayerSummaryMetric> {
                     if (summary.remaining.isNotEmpty)
                       Text(homeAsciiDigits(summary.remaining),
                         maxLines: 2, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white.withValues(alpha: .9), fontSize: 11)),
+                        style: const TextStyle(color: AppPalette.featureCardGold, fontSize: 11)),
                   ],
                 ),
               );
@@ -326,23 +345,30 @@ class SectionHeading extends StatelessWidget {
   ]);
 }
 
+const _homeToolTitleStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.bold);
+const _homeToolDetailStyle = TextStyle(fontSize: 10);
+
 class FeatureCard extends StatelessWidget {
   final IconData icon; final String title, detail; final Color color; final VoidCallback onTap; final bool horizontal;
   final Color? iconColor;
   final Color? iconBackgroundColor;
   final bool showIconBackground;
   final double iconSize;
+  final String? islamIcon;
   final bool showShadow;
   final bool compact;
   final bool subtleHomeBorder;
-  const FeatureCard({super.key, required this.icon, required this.title, required this.detail, required this.color, required this.onTap, this.horizontal = false, this.iconColor, this.iconBackgroundColor, this.showIconBackground = true, this.iconSize = 25, this.showShadow = true, this.compact = false, this.subtleHomeBorder = false});
+  final TextStyle? titleStyle, detailStyle;
+  const FeatureCard({super.key, required this.icon, required this.title, required this.detail, required this.color, required this.onTap, this.horizontal = false, this.iconColor, this.iconBackgroundColor, this.showIconBackground = true, this.iconSize = 25, this.islamIcon, this.showShadow = true, this.compact = false, this.subtleHomeBorder = false, this.titleStyle, this.detailStyle});
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final effectiveIconColor = iconColor ?? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF79C596)) : green);
+    final glyph = islamIcon == null
+        ? Icon(icon, color: appPalette.icon, size: iconSize)
+        : QooutIslamIcon(islamIcon!, color: appPalette.icon, size: iconSize);
     final iconBox = showIconBackground
-        ? Container(width: compact ? 40 : 48, height: compact ? 40 : 48, decoration: BoxDecoration(color: iconBackgroundColor ?? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263D30)) : color), borderRadius: BorderRadius.circular(15)), child: Icon(icon, color: appPalette.icon, size: iconSize))
-        : Icon(icon, color: appPalette.icon, size: iconSize);
+        ? Container(width: compact ? 40 : 48, height: compact ? 40 : 48, decoration: BoxDecoration(color: iconBackgroundColor ?? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263D30)) : color), borderRadius: BorderRadius.circular(15)), child: Center(child: glyph))
+        : glyph;
     final labels = Column(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.start,
@@ -351,12 +377,12 @@ class FeatureCard extends StatelessWidget {
         Text(title,
           maxLines: horizontal ? 2 : null,
           overflow: horizontal ? TextOverflow.ellipsis : TextOverflow.visible,
-          style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w900, fontSize: compact ? 14 : 15.5, height: 1.2)),
+          style: (titleStyle ?? TextStyle(fontWeight: FontWeight.w900, fontSize: compact ? 14 : 15.5, height: 1.2)).copyWith(color: colors.onSurface)),
         SizedBox(height: compact ? 2 : 5),
         Text(detail,
           maxLines: horizontal ? 2 : null,
           overflow: horizontal ? TextOverflow.ellipsis : TextOverflow.visible,
-          style: TextStyle(color: colors.onSurfaceVariant, fontSize: compact ? 11 : 12, height: 1.3)),
+          style: (detailStyle ?? TextStyle(fontSize: compact ? 11 : 12, height: 1.3)).copyWith(color: colors.onSurfaceVariant)),
       ],
     );
     return InkWell(

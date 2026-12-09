@@ -9,15 +9,16 @@ class NotificationSettingsPage extends StatefulWidget {
 class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   static const MethodChannel _backgroundChannel = MethodChannel('com.qoout/background');
   bool morning = false, evening = false, salawat = false, fridayKahf = false;
-  TimeOfDay morningTime = const TimeOfDay(hour: 7, minute: 0);
-  TimeOfDay eveningTime = const TimeOfDay(hour: 17, minute: 0);
-  TimeOfDay fridayKahfTime = const TimeOfDay(hour: 9, minute: 0);
-  TimeOfDay activeStart = const TimeOfDay(hour: 6, minute: 0);
-  TimeOfDay activeEnd = const TimeOfDay(hour: 23, minute: 0);
+  TimeOfDay morningTime = const TimeOfDay(hour: 7, minute: 30);
+  TimeOfDay eveningTime = const TimeOfDay(hour: 16, minute: 30);
+  TimeOfDay fridayKahfTime = const TimeOfDay(hour: 9, minute: 30);
+  TimeOfDay activeStart = const TimeOfDay(hour: 7, minute: 0);
+  TimeOfDay activeEnd = const TimeOfDay(hour: 21, minute: 0);
   int morningIntervalMinutes = 1440;
   int eveningIntervalMinutes = 1440;
   int salawatIntervalMinutes = 60;
   bool floatingAdhkar = false;
+  bool floatingAdhkarSpoken = false;
   int floatingIntervalMinutes = 60;
   bool loading = true;
   bool _flushingSchedules = false;
@@ -37,28 +38,34 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   }
 
   Future<void> _load() async {
+    try {
+      await DhikrNotifications.instance.migrateReminderTimes();
+    } catch (error) {
+      debugPrint('Qoout reminder time migration will retry: $error');
+    }
     final p = await QoootPrefs.instance();
     if (!mounted) return;
     setState(() {
       morning = p.getBool('notify_morning_enabled') ?? false;
       evening = p.getBool('notify_evening_enabled') ?? false;
       fridayKahf = p.getBool('notify_friday_kahf_enabled') ?? false;
-      fridayKahfTime = TimeOfDay(hour: p.getInt('notify_friday_kahf_hour') ?? 9, minute: p.getInt('notify_friday_kahf_minute') ?? 0);
+      fridayKahfTime = TimeOfDay(hour: p.getInt('notify_friday_kahf_hour') ?? 9, minute: p.getInt('notify_friday_kahf_minute') ?? 30);
       salawat = p.getBool('notify_salawat_enabled') ?? false;
-      morningTime = TimeOfDay(hour: p.getInt('notify_morning_hour') ?? 7, minute: p.getInt('notify_morning_minute') ?? 0);
-      eveningTime = TimeOfDay(hour: p.getInt('notify_evening_hour') ?? 17, minute: p.getInt('notify_evening_minute') ?? 0);
+      morningTime = TimeOfDay(hour: p.getInt('notify_morning_hour') ?? 7, minute: p.getInt('notify_morning_minute') ?? 30);
+      eveningTime = TimeOfDay(hour: p.getInt('notify_evening_hour') ?? 16, minute: p.getInt('notify_evening_minute') ?? 30);
       activeStart = TimeOfDay(
-        hour: p.getInt('notify_window_start_hour') ?? p.getInt('notify_salawat_start_hour') ?? 6,
+        hour: p.getInt('notify_window_start_hour') ?? p.getInt('notify_salawat_start_hour') ?? 7,
         minute: p.getInt('notify_window_start_minute') ?? p.getInt('notify_salawat_start_minute') ?? 0,
       );
       activeEnd = TimeOfDay(
-        hour: p.getInt('notify_window_end_hour') ?? p.getInt('notify_salawat_end_hour') ?? 23,
+        hour: p.getInt('notify_window_end_hour') ?? p.getInt('notify_salawat_end_hour') ?? 21,
         minute: p.getInt('notify_window_end_minute') ?? p.getInt('notify_salawat_end_minute') ?? 0,
       );
       morningIntervalMinutes = p.getInt('notify_morning_interval_minutes') ?? 1440;
       eveningIntervalMinutes = p.getInt('notify_evening_interval_minutes') ?? 1440;
       salawatIntervalMinutes = p.getInt('notify_salawat_interval_minutes') ?? 60;
       floatingAdhkar = p.getBool(FloatingAdhkarService.boolKey) ?? true;
+      floatingAdhkarSpoken = p.getBool(FloatingAdhkarService.spokenKey) ?? false;
       floatingIntervalMinutes = p.getInt(FloatingAdhkarService.intervalKey) ?? 60;
       loading = false;
     });
@@ -205,8 +212,9 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     final picked = await _pick(initial);
     if (picked == null || !mounted) return;
     setState(() {
-      if (key == 'morning') morningTime = picked;
-      else if (key == 'evening') eveningTime = picked;
+      if (key == 'morning') {
+        morningTime = picked;
+      } else if (key == 'evening') eveningTime = picked;
       else fridayKahfTime = picked;
     });
     final prefix = key == 'morning' ? 'notify_morning' : key == 'evening' ? 'notify_evening' : 'notify_friday_kahf';
@@ -218,7 +226,11 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   Future<void> _pickWindow(bool isStart) async {
     final picked = await _pick(isStart ? activeStart : activeEnd);
     if (picked == null || !mounted) return;
-    setState(() { if (isStart) activeStart = picked; else activeEnd = picked; });
+    setState(() { if (isStart) {
+      activeStart = picked;
+    } else {
+      activeEnd = picked;
+    } });
     final prefix = isStart ? 'notify_window_start' : 'notify_window_end';
     await _store('${prefix}_hour', picked.hour);
     await _store('${prefix}_minute', picked.minute);
@@ -229,6 +241,13 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   Future<void> _refreshFloatingSchedule() async {
     try {
       await FloatingAdhkarService.reschedule();
+      // The general-adhkar toggle/interval changes the possible collisions.
+      // Re-register salawat as well, so its next alarms immediately gain (or
+      // lose) the five-second offset without waiting for periodic refresh.
+      await DhikrNotifications.instance.scheduleReminderGroup(
+        'windowed',
+        windowedKey: 'salawat',
+      );
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -262,8 +281,9 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
 
   Future<void> _setInterval(String key, int value, String windowedKey) async {
     setState(() {
-      if (key == 'notify_morning_interval_minutes') morningIntervalMinutes = value;
-      else if (key == 'notify_evening_interval_minutes') eveningIntervalMinutes = value;
+      if (key == 'notify_morning_interval_minutes') {
+        morningIntervalMinutes = value;
+      } else if (key == 'notify_evening_interval_minutes') eveningIntervalMinutes = value;
       else salawatIntervalMinutes = value;
     });
     await _store(key, value);
@@ -271,14 +291,15 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   }
 
   Widget _intervalPicker({required int value, required ValueChanged<int> onChanged}) {
-    final safeValue = _intervalOptions.contains(value) ? value : 60;
+    final choices = _intervalOptions.where((minutes) => minutes >= 20);
+    final safeValue = value < 20 ? 20 : choices.contains(value) ? value : 60;
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 8, end: 8, bottom: 8),
       child: Row(children: [
         Expanded(child: Text(isEnglish ? 'Repeat every' : 'تكرار التنبيه كل', style: const TextStyle(fontSize: 13))),
         DropdownButton<int>(
           value: safeValue,
-          items: _intervalOptions.map((minutes) => DropdownMenuItem<int>(value: minutes, child: Text(_intervalLabel(minutes)))).toList(),
+          items: choices.map((minutes) => DropdownMenuItem<int>(value: minutes, child: Text(_intervalLabel(minutes)))).toList(),
           onChanged: (newValue) { if (newValue != null) onChanged(newValue); },
         ),
       ]),
@@ -350,8 +371,8 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     return Scaffold(
       appBar: AppBar(title: Text(tr('إعدادات التنبيهات'))),
       body: ListView(padding: const EdgeInsets.all(18), children: [
-        const BackgroundReliabilityCard(),
-        const SizedBox(height: 8),
+        const SettingsPermissionCard(),
+        const SizedBox(height: 12),
         Container(
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(14),
@@ -412,10 +433,22 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
               : 'إشعارات قصيرة بأذكار متنوعة داخل الفترة المشتركة للتنبيهات التي حددتها أعلى الصفحة.',
           value: floatingAdhkar,
           onChanged: _toggleFloatingAdhkar,
-          extra: _intervalPicker(
-            value: floatingIntervalMinutes,
-            onChanged: _setFloatingInterval,
-          ),
+          extra: Column(children: [
+            if (Platform.isAndroid)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr('نطق الذكر في الإشعار', 'Play spoken adhkar')),
+                value: floatingAdhkarSpoken,
+                onChanged: (value) async {
+                  setState(() => floatingAdhkarSpoken = value);
+                  await _store(FloatingAdhkarService.spokenKey, value);
+                },
+              ),
+            _intervalPicker(
+              value: floatingIntervalMinutes,
+              onChanged: _setFloatingInterval,
+            ),
+          ]),
         ),
         _tile(
           title: tr('تذكير قراءة سورة الكهف يوم الجمعة'),
@@ -462,6 +495,8 @@ class _LocationSettingsPageState extends State<LocationSettingsPage>
   }
   Future<void> _load() async {
     final p = await QoootPrefs.instance();
+    await p.reload();
+    if (!mounted) return;
     lat = p.getDouble('prayer_latitude'); lon = p.getDouble('prayer_longitude');
     _gpsSource = p.getString('prayer_location_source') == 'gps';
     try {
@@ -492,19 +527,8 @@ class _LocationSettingsPageState extends State<LocationSettingsPage>
     }
   }
   Future<void> _resolve(double a, double b) async {
-    try {
-      final savedName = await _savedPrayerPlaceName(a, b);
-      if (savedName != null) { place = savedName; return; }
-      final marks = await _placemarksInAppLanguage(a, b);
-      if (marks.isNotEmpty) {
-        final m = marks.first;
-        place = [m.locality, m.subAdministrativeArea, m.country]
-            .whereType<String>()
-            .map((value) => value.trim())
-            .where((value) => value.isNotEmpty)
-            .join(isEnglish ? ', ' : '، ');
-      }
-    } catch (_) { place = tr('الموقع محفوظ'); }
+    final label = await _prayerPlaceLabel(a, b);
+    if (lat == a && lon == b) place = label;
   }
   Future<void> _update() async {
     setState(() => loading = true);
@@ -513,28 +537,17 @@ class _LocationSettingsPageState extends State<LocationSettingsPage>
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) throw Exception(tr('لم يُسمح للتطبيق بالوصول إلى الموقع.'));
-      final position = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 20)));
+      final position = await _readPrayerPosition();
       final updatedLatitude = position.latitude;
       final updatedLongitude = position.longitude;
-      final p = await QoootPrefs.instance();
-      await p.setString('prayer_location_source', 'gps');
-      await p.remove('prayer_location_name_ar');
-      await p.remove('prayer_location_name_en');
-      await p.setDouble('prayer_latitude', updatedLatitude);
-      await p.setDouble('prayer_longitude', updatedLongitude);
-      appPrayerCoordinates.value = (
-        latitude: updatedLatitude,
-        longitude: updatedLongitude,
+      await _savePrayerPlace(
+        updatedLatitude, updatedLongitude,
+        source: 'gps', nameAr: '', nameEn: '',
       );
       lat = updatedLatitude;
       lon = updatedLongitude;
-      // Use the non-null coordinates returned by Geolocator directly.
-      // The nullable UI fields above are only for displaying saved values.
+      _gpsSource = true;
       await _resolve(updatedLatitude, updatedLongitude);
-      await DhikrNotifications.instance.schedulePrayerReminders(
-        updatedLatitude,
-        updatedLongitude,
-      );
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تم تحديث الموقع بنجاح.'))));
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')))); }
     finally { if (mounted) setState(() => loading = false); }
@@ -554,8 +567,8 @@ class _LocationSettingsPageState extends State<LocationSettingsPage>
       Card(child: ListTile(
         leading: Icon(Icons.public, color: appPalette.icon),
         title: Text(tr('تحديد الموقع يدويًا', 'Choose location manually')),
-        subtitle: Text(tr('الدولة ثم المحافظة أو المنطقة · بدون GPS', 'Country then region · no GPS needed')),
-        trailing: Icon(Icons.chevron_left, color: appPalette.icon),
+        subtitle: Text(tr('الدولة ثم المحافظة أو المنطقة · يعمل بدون إنترنت أو GPS', 'Country then region · works offline, no GPS needed')),
+        trailing: Icon(Icons.chevron_right, color: appPalette.icon),
         onTap: loading ? null : () async {
           final changed = await Navigator.push<bool>(context, FastPageRoute(builder: (_) => const _ManualPrayerLocationPage()));
           if (changed == true && mounted) await _load();
@@ -567,7 +580,7 @@ class _LocationSettingsPageState extends State<LocationSettingsPage>
         leading: Icon(Icons.my_location_outlined, color: appPalette.icon),
         title: Text(tr('تحديث موقع الصلاة في الخلفية كل ساعة', 'Hourly background prayer location')),
         subtitle: Text(!_gpsEnabled
-          ? tr('خدمات GPS مغلقة؛ لن يُجري التطبيق أي تحديث للموقع.', 'GPS is off; no background location checks will run.')
+          ? tr('خدمات GPS مغلقة؛ سيُستخدم آخر موقع محفوظ.', 'GPS is off; the last saved location is still used.')
           : !_gpsSource
               ? tr('الموقع اليدوي محفوظ؛ لن يتم تغييره تلقائيًا.', 'Manual location is preserved and will not be replaced.')
               : _backgroundGranted
@@ -586,8 +599,43 @@ class _LocationSettingsPageState extends State<LocationSettingsPage>
   }
 }
 
-class AboutAppPage extends StatelessWidget {
+class AboutAppPage extends StatefulWidget {
   const AboutAppPage({super.key});
+
+  @override
+  State<AboutAppPage> createState() => _AboutAppPageState();
+}
+
+class _AboutAppPageState extends State<AboutAppPage> {
+  static const _versionTapTimeout = Duration(seconds: 2);
+  Timer? _versionTapTimer;
+  int _versionTaps = 0;
+  bool _showDiagnostics = false;
+
+  void _onVersionTap() {
+    if (_showDiagnostics) return;
+    _versionTapTimer?.cancel();
+    if (++_versionTaps == 7) {
+      _versionTaps = 0;
+      setState(() => _showDiagnostics = true);
+      return;
+    }
+    _versionTapTimer = Timer(_versionTapTimeout, () => _versionTaps = 0);
+  }
+
+  Future<void> _openDiagnostics() async {
+    setState(() => _showDiagnostics = false);
+    await Navigator.of(context).push<void>(
+      FastPageRoute(builder: (_) => const TechnicalDiagnosticsPage()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _versionTapTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _copy(BuildContext context, String value) async {
     await Clipboard.setData(ClipboardData(text: value));
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تم النسخ.'))));
@@ -597,7 +645,7 @@ class AboutAppPage extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(appBar: AppBar(title: Text(tr('عن التطبيق'))), body: ListView(padding: const EdgeInsets.all(20), children: [
       Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(color: colors.surface, borderRadius: BorderRadius.circular(22), border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .35))),
-        child: Column(children: [const QooutLogo(size: 76),
+        child: Column(children: [const QooutLogo(size: 76, useAccentBackground: true),
           const SizedBox(height: 14), Text(isEnglish ? 'Qoout' : 'قُوت', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, color: colors.onSurface)),
           const SizedBox(height: 7), Text(isEnglish ? 'Nourishment for the soul and mind' : 'غذاء الروح والعقل', style: TextStyle(color: colors.onSurfaceVariant)),
           const SizedBox(height: 18), Text(isEnglish ? 'Qoout helps you maintain daily remembrance, read Prophetic hadiths and duas, follow prayer times and find the Qibla, with helpful reminders in a calm and simple experience.' : 'تطبيق قُوت يعينك على المحافظة على الأذكار اليومية، وقراءة الأحاديث النبوية والأدعية، ومعرفة مواقيت الصلاة واتجاه القبلة، مع أدوات للتذكير والتنظيم.', textAlign: TextAlign.center, style: TextStyle(height: 1.8, color: colors.onSurface)),
@@ -613,7 +661,22 @@ class AboutAppPage extends StatelessWidget {
           ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.link), title: const Text('LinkedIn'), subtitle: const SelectableText('linkedin.com/in/ahmed0elshafey0'), trailing: IconButton(onPressed: () => _copy(context, 'https://www.linkedin.com/in/ahmed0elshafey0'), icon: const Icon(Icons.copy))),
         ])),
       const SizedBox(height: 14),
-      const _InstalledAppVersion(),
+      _InstalledAppVersion(onTap: _onVersionTap),
+      if (_showDiagnostics) ...[
+        const SizedBox(height: 14),
+        Card(
+          elevation: 0,
+          child: ListTile(
+            key: const ValueKey('about-technical-diagnostics-link'),
+            leading: Icon(Icons.analytics_outlined, color: appPalette.icon),
+            title: Text(tr('التشخيص التقني', 'Technical diagnostics')),
+            subtitle: Text(tr('الصلاحيات وجدولة الأذان والأذكار وآخر استقبال للتنبيهات',
+                'Permissions, scheduled alarms and last delivered reminders')),
+            trailing: Icon(Icons.chevron_right),
+            onTap: _openDiagnostics,
+          ),
+        ),
+      ],
       const SizedBox(height: 14), Center(child: Text(tr('صُنع بعناية لخدمة الذكر اليومي', 'Made with care for daily remembrance'), style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12))),
     ]));
   }
@@ -622,7 +685,9 @@ class AboutAppPage extends StatelessWidget {
 /// Reads the installed APK version instead of showing a hard-coded label.
 /// Version and build number are refreshed automatically for later releases.
 class _InstalledAppVersion extends StatefulWidget {
-  const _InstalledAppVersion();
+  const _InstalledAppVersion({required this.onTap});
+
+  final VoidCallback onTap;
 
   @override
   State<_InstalledAppVersion> createState() => _InstalledAppVersionState();
@@ -665,12 +730,19 @@ class _InstalledAppVersionState extends State<_InstalledAppVersion> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                label,
-                key: const ValueKey('about-installed-version'),
-                maxLines: 1,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: info == null ? null : widget.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(
+                    label,
+                    key: const ValueKey('about-installed-version'),
+                    maxLines: 1,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+                  ),
+                ),
               ),
             ],
           );

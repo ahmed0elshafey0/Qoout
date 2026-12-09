@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
-import '../lib/reminder_schedule.dart';
+import 'package:qoout/reminder_schedule.dart';
 
 void main() {
   setUpAll(tz_data.initializeTimeZones);

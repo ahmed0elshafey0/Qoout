@@ -146,7 +146,7 @@ class _DuaReaderPageState extends State<_DuaReaderPage> {
             ],
           ),
           const Divider(height: 18),
-          SelectableText(
+          QooutSelectableText(
             item.text,
             textDirection: TextDirection.rtl,
             textAlign: TextAlign.justify,
@@ -346,9 +346,7 @@ class _DuaSearchResultTile extends StatelessWidget {
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: Icon(
-                  isEnglish
-                      ? Icons.chevron_right_rounded
-                      : Icons.chevron_left_rounded,
+                  Icons.chevron_right_rounded,
                   color: colors.onSurfaceVariant,
                 ),
               ),

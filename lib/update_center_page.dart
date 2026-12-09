@@ -3,7 +3,8 @@ import 'brand_avatar.dart';
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'qoout_numerals.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'app_localizations.dart';
@@ -33,6 +34,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
   int _total = 0;
   bool _returnedFromInstaller = false;
   bool _autoDownloadEnabled = false;
+  bool _supportsPause = false;
   String _downloadStatus = '';
   double _speed = 0;
   int? _sampleBytes;
@@ -144,11 +146,13 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
       } else {
         _downloadPollTimer?.cancel();
         _downloadPollTimer = null;
-        if (mounted) setState(() {
+        if (mounted) {
+          setState(() {
           _downloaded = null;
           _downloading = false;
           _downloadStatus = '';
         });
+        }
       }
     } catch (error) {
       if (!mounted) return;
@@ -191,6 +195,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
     setState(() {
       _received = snapshot.receivedBytes;
       _total = snapshot.totalBytes;
+      _supportsPause = snapshot.downloadId == -84;
       _downloadStatus = snapshot.status;
       _downloading = snapshot.isActive;
       if (snapshot.downloadedApk != null) {
@@ -263,13 +268,15 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
       }
       return;
     }
-    if (mounted) setState(() {
+    if (mounted) {
+      setState(() {
       _downloading = true;
       _received = 0;
       _total = 0;
       _downloadStatus = 'PENDING';
       _error = null;
     });
+    }
     try {
       final snapshot = await _service.startBackgroundApkDownload(manifest);
       if (!mounted) return;
@@ -282,11 +289,13 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
         ));
       }
     } catch (error) {
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _downloading = false;
         _downloadStatus = '';
         _error = _friendlyError(error);
       });
+      }
     }
   }
 
@@ -381,7 +390,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr('تحديثات التطبيق', 'App updates')),
+        title: Text(tr('تحديثات قُوت', 'Qoout Updates')),
         actions: [
           IconButton(
             tooltip: tr('التحقق من التحديثات', 'Check for updates'),
@@ -398,19 +407,14 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [appPalette.tone(Color(0xFF166A46)), appPalette.tone(Color(0xFF3E5646))],
-              ),
+              gradient: appPalette.featureCardGradient,
               borderRadius: BorderRadius.circular(22),
             ),
             child: Row(children: [
-              // Same artwork as the launcher icon on the home screen.
-              const QooutLogo(size: 56, homeHeader: true),
+              const QooutLogo(size: 56, useAccentBackground: true),
               const SizedBox(width: 15),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr('مركز تحديثات قُوت', 'Qoout Update Center'), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                Text(tr('تحديثات قُوت', 'Qoout Updates'), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 4),
                 Text(tr('احصل على أحدث التحسينات والإصلاحات.', 'Get the latest improvements and fixes.'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
               ])),
@@ -467,7 +471,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> with WidgetsBinding
                   LinearProgressIndicator(value: progress),
                   Text('${_formatBytes(_speed.round())}/s', textDirection: TextDirection.ltr),
                   Wrap(spacing: 12, children: [
-                    TextButton.icon(onPressed: _controlBusy ? null : () => _control(_downloadStatus == 'USER_PAUSED' ? 'resume' : 'pause'),
+                    if (_supportsPause) TextButton.icon(onPressed: _controlBusy ? null : () => _control(_downloadStatus == 'USER_PAUSED' ? 'resume' : 'pause'),
                       icon: Icon(_downloadStatus == 'USER_PAUSED' ? Icons.play_arrow_rounded : Icons.pause_rounded),
                       label: Text(_downloadStatus == 'USER_PAUSED' ? tr('استكمال', 'Resume') : tr('إيقاف مؤقت', 'Pause'))),
                     TextButton.icon(onPressed: _controlBusy ? null : () => _control('cancel'), icon: const Icon(Icons.close_rounded), label: Text(tr('إلغاء التنزيل', 'Cancel download'))),

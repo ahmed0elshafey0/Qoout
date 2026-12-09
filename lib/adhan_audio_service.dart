@@ -1,9 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Bridge to the native Android foreground media-playback service.
-/// Scheduled adhan and preview audio continue while Qoout is backgrounded or
-/// the screen is off; the persistent notification provides mute and stop controls.
+/// Continuous playback and previews use the alarm stream. Scheduled long
+/// notifications play through Android’s notification channels.
 class AdhanAudioService {
   AdhanAudioService._();
 

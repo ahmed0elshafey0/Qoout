@@ -1,0 +1,27 @@
+<resources>
+    <string-array name="qoout_launcher_colors" translatable="false">
+        <item>166a46</item>
+        <item>846e4c</item>
+        <item>00b8b8</item>
+        <item>356b58</item>
+        <item>22747a</item>
+        <item>336782</item>
+        <item>4b5c9c</item>
+        <item>72568f</item>
+        <item>8b4d72</item>
+        <item>a04d4e</item>
+        <item>9a592f</item>
+        <item>716629</item>
+        <item>526676</item>
+        <item>8fc9ad</item>
+        <item>6fc4ba</item>
+        <item>83bdd8</item>
+        <item>9ba8ea</item>
+        <item>c3ace6</item>
+        <item>dda7c8</item>
+        <item>f1a6a0</item>
+        <item>e9af87</item>
+        <item>d6c37d</item>
+        <item>a0b9ca</item>
+    </string-array>
+</resources>

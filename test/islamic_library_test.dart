@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/library/book_database.dart';
-import '../lib/library/islamic_library.dart';
+import 'package:qoout/library/book_database.dart';
+import 'package:qoout/library/islamic_library.dart';
 
 void main() {
   test('Arabic catalog normalization preserves search across marks and hamzas',

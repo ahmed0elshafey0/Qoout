@@ -51,8 +51,9 @@ class IslamicBookStore extends ChangeNotifier {
       final bytes = <int>[];
       await for (final chunk in res.timeout(const Duration(seconds: 40))) {
         bytes.addAll(chunk);
-        if (bytes.length > 16 * 1024 * 1024)
+        if (bytes.length > 16 * 1024 * 1024) {
           throw const FormatException('Metadata too large');
+        }
       }
       return bytes;
     } finally {
@@ -72,31 +73,45 @@ class IslamicBookStore extends ChangeNotifier {
         );
         final c = HttpClient()..connectionTimeout = const Duration(seconds: 25);
         try {
+          final visited = <Uri>{};
           while (next != null) {
+            if (!visited.add(next) || visited.length > 1000) {
+              throw const FormatException('Invalid catalog pagination');
+            }
             final r = await (await c.getUrl(
               next,
             )).close().timeout(const Duration(seconds: 40));
-            if (r.statusCode != 200)
+            if (r.statusCode != 200) {
               throw HttpException('HTTP ${r.statusCode}');
-            rows.addAll(jsonDecode(await utf8.decoder.bind(r).join()) as List);
+            }
+            final bytes = <int>[];
+            await for (final chunk in r.timeout(const Duration(seconds: 40))) {
+              if (bytes.length + chunk.length > 4 * 1024 * 1024) {
+                throw const FormatException('Catalog page too large');
+              }
+              bytes.addAll(chunk);
+            }
+            rows.addAll(jsonDecode(utf8.decode(bytes)) as List);
             final link = r.headers.value('link');
             final match = link == null
                 ? null
                 : RegExp(r'<([^>]+)>; rel="next"').firstMatch(link);
             next = match == null ? null : Uri.parse(match.group(1)!);
-            if (next != null && next.host != 'huggingface.co')
+            if (next != null && next.host != 'huggingface.co') {
               throw const FormatException('Unexpected pagination host');
+            }
           }
         } finally {
           c.close(force: true);
         }
         data = rows;
       }
-      if (data is Map && path.endsWith('/book_metadata.json'))
+      if (data is Map && path.endsWith('/book_metadata.json')) {
         data['_catalog_path'] = path.substring(
           0,
           path.length - '/book_metadata.json'.length,
         );
+      }
       return data;
     }, refresh: refresh);
   }
@@ -110,8 +125,9 @@ class IslamicBookStore extends ChangeNotifier {
           final m = Map<String, dynamic>.from(
             jsonDecode(await e.readAsString()),
           );
-          if (await (await file('${key(m['path'])}.db')).exists())
+          if (await (await file('${key(m['path'])}.db')).exists()) {
             result.add(m);
+          }
         } catch (_) {}
       }
     }
@@ -206,32 +222,38 @@ class IslamicBookStore extends ChangeNotifier {
           final res = await (await c.getUrl(
             resolve('$path/$name', rev),
           )).close().timeout(const Duration(seconds: 40));
-          if (res.statusCode != 200)
+          if (res.statusCode != 200) {
             throw HttpException('HTTP ${res.statusCode}');
+          }
           final sink = tmp.openWrite();
           var count = 0;
           try {
             await for (final bytes in res.timeout(
               const Duration(seconds: 45),
             )) {
+              if (count + bytes.length > (spec['bytes'] as num).toInt()) {
+                throw const FormatException('حجم الملف أكبر من المتوقع');
+              }
               sink.add(bytes);
               count += bytes.length;
               received += bytes.length;
+              // The list shows an indeterminate spinner. Notify it at the
+              // start and end of installation, not for each network chunk.
               progress[path] = (received / total).clamp(0, 1);
-              notifyListeners();
             }
           } finally {
             await sink.close();
           }
           if (count != (spec['bytes'] as num).toInt() ||
               (await sha256.bind(tmp.openRead()).first).toString() !=
-                  spec['sha256'])
+                  spec['sha256']) {
             throw const FormatException('فشل التحقق من سلامة الكتاب');
-          if (name == 'book_metadata.json')
+          }
+          if (name == 'book_metadata.json') {
             metadata = Map<String, dynamic>.from(
               jsonDecode(await tmp.readAsString()),
             );
-          else {
+          } else {
             await db.importJsonl(
               tmp.path,
               name,
@@ -248,12 +270,14 @@ class IslamicBookStore extends ChangeNotifier {
             await db.rawQuery('SELECT COUNT(*) FROM pages'),
           ) ??
           0;
-      if (count != manifest['page_count'])
+      if (count != manifest['page_count']) {
         throw const FormatException('الكتاب غير مكتمل');
+      }
       await db.close();
       db = null;
-      if (_cancelled.contains(path))
+      if (_cancelled.contains(path)) {
         throw const HttpException('تم إلغاء التحميل');
+      }
       await (await transactions).commit(k, part, {
         ...metadata,
         'path': path,
@@ -265,8 +289,9 @@ class IslamicBookStore extends ChangeNotifier {
         await _cancelWrites[path];
         await db?.close();
         if (part != null && await part.exists()) await part.delete();
-        if (cancellation != null && await cancellation.exists())
+        if (cancellation != null && await cancellation.exists()) {
           await cancellation.delete();
+        }
       } finally {
         c.close(force: true);
         _clients.remove(path);

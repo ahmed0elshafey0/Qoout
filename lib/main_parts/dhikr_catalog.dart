@@ -1,7 +1,79 @@
 part of '../main.dart';
 
-class DhikrCategoriesPage extends StatelessWidget {
+class DhikrCategoriesPage extends StatefulWidget {
   const DhikrCategoriesPage({super.key});
+  @override
+  State<DhikrCategoriesPage> createState() => _DhikrCategoriesPageState();
+}
+
+class _DhikrCategoriesPageState extends State<DhikrCategoriesPage>
+    with WidgetsBindingObserver {
+  Timer? _refresh;
+  String? _suggestedTitle;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    appPrayerCoordinates.addListener(_updateSuggestion);
+    PrayerTimeAdjustments.offsets.addListener(_updateSuggestion);
+    PrayerTimeAdjustments.globalOffsetMinutes.addListener(_updateSuggestion);
+    _updateSuggestion();
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    appPrayerCoordinates.removeListener(_updateSuggestion);
+    PrayerTimeAdjustments.offsets.removeListener(_updateSuggestion);
+    PrayerTimeAdjustments.globalOffsetMinutes.removeListener(_updateSuggestion);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _updateSuggestion();
+    } else {
+      _refresh?.cancel();
+    }
+  }
+
+  void _updateSuggestion() {
+    _refresh?.cancel();
+    final now = DateTime.now();
+    final title = _suggestionAt(now);
+    if (title != _suggestedTitle) setState(() => _suggestedTitle = title);
+    const minuteMs = Duration.millisecondsPerMinute;
+    final delay = minuteMs - now.millisecondsSinceEpoch % minuteMs;
+    _refresh = Timer(Duration(milliseconds: delay), _updateSuggestion);
+  }
+
+  String? _suggestionAt(DateTime now) {
+    final location = appPrayerCoordinates.value;
+    if (location == null) return null;
+    final coordinates = Coordinates(location.latitude, location.longitude);
+    final today = _adjustedDhikrPrayerTimes(coordinates, now);
+    final yesterday = _adjustedDhikrPrayerTimes(
+      coordinates,
+      DateTime(now.year, now.month, now.day - 1),
+    );
+    const afterPrayer = Duration(minutes: 30);
+    if ([...today, ...yesterday].any((prayer) =>
+        !now.isBefore(prayer.$2) && now.isBefore(prayer.$2.add(afterPrayer)))) {
+      return 'أذكار وأدعية بعد الصلاة';
+    }
+    if (!now.isBefore(today[0].$2) && now.isBefore(today[1].$2)) {
+      return 'أذكار الصباح';
+    }
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    if (!now.isBefore(today[2].$2) && now.isBefore(midnight)) {
+      return 'أذكار المساء';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<String>(
     valueListenable: appLanguage,
@@ -9,10 +81,7 @@ class DhikrCategoriesPage extends StatelessWidget {
       final isDark = Theme.of(context).brightness == Brightness.dark;
       final iconBackground = isDark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC);
       final iconForeground = isDark ? const Color(0xFFD9C49A) : green;
-      final hour = DateTime.now().hour;
-      final String? suggestedTitle = hour >= 4 && hour < 12
-          ? 'أذكار الصباح'
-          : (hour >= 16 ? 'أذكار المساء' : null);
+      final suggestedTitle = _suggestedTitle;
       return ListView(padding: const EdgeInsets.all(20), children: [
         PageTitle(title: tr('الأذكار'), subtitle: tr('موضعك اليومي للذكر والطمأنينة')),
         if (suggestedTitle != null) ...[
@@ -34,7 +103,11 @@ class DhikrCategoriesPage extends StatelessWidget {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(
-                      suggestedTitle == 'أذكار الصباح' ? Icons.wb_sunny_outlined : Icons.nightlight_outlined,
+                      switch (suggestedTitle) {
+                        'أذكار الصباح' => Icons.wb_sunny_outlined,
+                        'أذكار المساء' => Icons.nightlight_outlined,
+                        _ => Icons.mosque_outlined,
+                      },
                       color: appPalette.icon,
                     ),
                   ),
@@ -65,11 +138,11 @@ class DhikrCategoriesPage extends StatelessWidget {
         const SizedBox(height: 12),
         FeatureCard(horizontal: true, icon: Icons.nightlight_outlined, title: tr('أذكار المساء'), detail: tr('أذكار تختم بها يومك'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكار المساء')),
         const SizedBox(height: 12),
-        FeatureCard(horizontal: true, icon: Icons.fingerprint_rounded, title: tr('تسابيح', 'Tasbih'), detail: tr('تسابيح نبوية مع عداد للجلسة وإجمالي محفوظ', 'Prophetic remembrances with session and lifetime counters'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'تسابيح')),
+        FeatureCard(horizontal: true, icon: Icons.fingerprint_rounded, islamIcon: 'prayer-beads', title: tr('تسابيح', 'Tasbih'), detail: tr('تسابيح نبوية مع عداد للجلسة وإجمالي محفوظ', 'Prophetic remembrances with session and lifetime counters'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'تسابيح')),
         const SizedBox(height: 12),
-        FeatureCard(horizontal: true, icon: Icons.auto_stories, title: tr('أذكار من السنة'), detail: tr('الأذكار الواردة عن النبي ﷺ'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكار من السنة')),
+        FeatureCard(horizontal: true, icon: Icons.auto_stories, islamIcon: 'hadith-book', title: tr('أذكار من السنة'), detail: tr('الأذكار الواردة عن النبي ﷺ'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكار من السنة')),
         const SizedBox(height: 12),
-        FeatureCard(horizontal: true, icon: Icons.mosque_outlined, title: tr('أذكار وأدعية بعد الصلاة'), detail: tr('ورد ما بعد الصلاة ويتجدد عند الأذان التالي'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكار وأدعية بعد الصلاة')),
+        FeatureCard(horizontal: true, icon: Icons.mosque_outlined, islamIcon: 'dua-sitting', title: tr('أذكار وأدعية بعد الصلاة'), detail: tr('ورد ما بعد الصلاة ويتجدد عند الأذان التالي'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكار وأدعية بعد الصلاة')),
         const SizedBox(height: 12),
         FeatureCard(horizontal: true, icon: Icons.edit_note, title: tr('أذكاري الخاصة'), detail: tr('أنشئ قائمتك الخاصة من الأذكار'), color: const Color(0xFFE9F2EC), iconBackgroundColor: iconBackground, iconColor: iconForeground, onTap: () => _push(context, 'أذكاري الخاصة')),
       ]);
@@ -124,6 +197,7 @@ class DhikrEntry {
   }
 
   String get virtue {
+    if (id == 'daily_salawat') return 'الصلاة والسلام على النبي ﷺ.';
     if (note.contains('القرآن الكريم')) {
       return 'تلاوة آيات من كتاب الله تعالى؛ يُستحب تدبّرها والعمل بما فيها.';
     }
@@ -192,6 +266,22 @@ const String kafirun_1_6 = r'''قُلْ يَـٰٓأَيُّهَا ٱلْكَـ�
 const String nasr_1_3 = r'''إِذَا جَآءَ نَصْرُ ٱللَّهِ وَٱلْفَتْحُ ۞ وَرَأَيْتَ ٱلنَّاسَ يَدْخُلُونَ فِى دِينِ ٱللَّهِ أَفْوَاجًا ۞ فَسَبِّحْ بِحَمْدِ رَبِّكَ وَٱسْتَغْفِرْهُ ۚ إِنَّهُۥ كَانَ تَوَّابًۢا''';
 
 
+const _dailySalawatIndex = 2;
+
+int _dhikrStorageIndex(String title, int index) {
+  if (title != 'أذكار الصباح' && title != 'أذكار المساء') return index;
+  // Keep existing daily counters tied to their original entries.
+  if (index == _dailySalawatIndex) return -1;
+  return index > _dailySalawatIndex ? index - 1 : index;
+}
+
+const _dailySalawat = DhikrEntry(
+  text: 'اللَّهُمَّ صَلِّ عَلَى سَيِّدِنَا مُحَمَّدٍ',
+  target: 10,
+  note: 'الصلاة على النبي ﷺ',
+  id: 'daily_salawat',
+);
+
 List<DhikrEntry> adhkarFor(String title) {
   if (title == 'أذكار وأدعية بعد الصلاة') {
     return const [
@@ -214,6 +304,7 @@ List<DhikrEntry> adhkarFor(String title) {
     return [
       DhikrEntry(text: ayatKursi, target: 1, note: 'آية الكرسي · سورة البقرة: 255 · رواه الحاكم وابن حبان'),
       const DhikrEntry(text: 'أصبحنا على فطرة الإسلام وكلمة الإخلاص، ودين نبينا محمد صلى الله عليه وسلم، ومِلَّةِ أبينا إبراهيم، حنيفاً مسلماً، وما كان من المشركين.', target: 1, note: 'رواه أحمد'),
+      _dailySalawat,
       const DhikrEntry(text: 'رضيت بالله رباً، وبالإسلام ديناً، وبمحمد صلى الله عليه وسلم نبياً.', target: 3, note: 'ثلاث مرات · رواه أصحاب السنن'),
       const DhikrEntry(text: 'اللهم إني أسألك علماً نافعاً، ورزقاً طيباً، وعملاً متقبلاً.', target: 1, note: 'رواه ابن ماجه'),
       const DhikrEntry(text: 'اللهم بك أصبحنا، وبك أمسينا، وبك نحيا، وبك نموت، وإليك النشور.', target: 1, note: 'رواه أصحاب السنن عدا النسائي'),
@@ -242,6 +333,7 @@ List<DhikrEntry> adhkarFor(String title) {
     return [
       DhikrEntry(text: ayatKursi, target: 1, note: 'آية الكرسي · سورة البقرة: 255 · رواه الحاكم وابن حبان'),
       const DhikrEntry(text: 'أمسينا على فطرة الإسلام وكلمة الإخلاص، ودين نبينا محمد صلى الله عليه وسلم، ومِلَّةِ أبينا إبراهيم، حنيفاً مسلماً، وما كان من المشركين.', target: 1, note: 'رواه أحمد'),
+      _dailySalawat,
       const DhikrEntry(text: 'رضيت بالله رباً، وبالإسلام ديناً، وبمحمد صلى الله عليه وسلم نبياً.', target: 3, note: 'ثلاث مرات · رواه أصحاب السنن'),
       const DhikrEntry(text: 'اللهم بك أمسينا، وبك أصبحنا، وبك نحيا، وبك نموت، وإليك المصير.', target: 1, note: 'رواه أصحاب السنن عدا النسائي'),
       const DhikrEntry(text: 'لا إله إلا الله وحده، لا شريك له، له الملك، وله الحمد، وهو على كل شيء قدير.', target: 1, note: 'رواه البزار والطبراني في الدعاء'),

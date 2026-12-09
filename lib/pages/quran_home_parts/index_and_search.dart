@@ -1,5 +1,37 @@
 part of '../quran_home_page.dart';
 
+String _surahSearchKey(String input) {
+  final query = normalise(
+    input,
+  ).trim().toLowerCase().replaceFirst(RegExp(r'^(?:سورة|سوره|surah)\s+'), '');
+  return query.replaceAll(RegExp(r'[^a-z0-9\u0621-\u063A\u0641-\u064A]'), '');
+}
+
+final _surahSearchNames = [
+  for (var n = 1; n <= 114; n++)
+    (
+      number: n,
+      arabic: _surahSearchKey(getSurahNameArabic(n)),
+      english: _surahSearchKey(getSurahNameEnglish(n)),
+    ),
+];
+
+List<int> _matchingSurahs(String input) {
+  final key = _surahSearchKey(input);
+  if (key.isEmpty) return const [];
+  final exact = <int>[], partial = <int>[];
+  for (final entry in _surahSearchNames) {
+    if (key == entry.arabic ||
+        key == entry.english ||
+        key == entry.number.toString()) {
+      exact.add(entry.number);
+    } else if (entry.arabic.contains(key) || entry.english.contains(key)) {
+      partial.add(entry.number);
+    }
+  }
+  return [...exact, ...partial];
+}
+
 class QuranSurahIndexPage extends StatefulWidget {
   const QuranSurahIndexPage({super.key, required this.onSelect});
   final ValueChanged<int> onSelect;
@@ -20,18 +52,9 @@ class _QuranSurahIndexPageState extends State<QuranSurahIndexPage> {
 
   @override
   Widget build(BuildContext context) {
-    final surahs = List<int>.generate(114, (index) => index + 1).where((
-      number,
-    ) {
-      if (_filter.isEmpty) return true;
-      return getSurahNameArabic(
-            number,
-          ).toLowerCase().contains(_filter.toLowerCase()) ||
-          getSurahNameEnglish(
-            number,
-          ).toLowerCase().contains(_filter.toLowerCase()) ||
-          number.toString() == _filter;
-    }).toList();
+    final surahs = _filter.isEmpty
+        ? List<int>.generate(114, (index) => index + 1)
+        : _matchingSurahs(_filter);
     return Scaffold(
       appBar: AppBar(title: Text(tr('فهرس السور', 'Surah index'))),
       body: Column(
@@ -86,23 +109,23 @@ class _QuranSurahIndexPageState extends State<QuranSurahIndexPage> {
   }
 }
 
-class QuranJuzIndexPage extends StatelessWidget {
-  const QuranJuzIndexPage({super.key, required this.onSelect});
+class QuranHizbIndexPage extends StatelessWidget {
+  const QuranHizbIndexPage({super.key, required this.onSelect});
   final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr('فهرس الأجزاء', 'Juz index'))),
+    appBar: AppBar(title: Text(tr('فهرس الأحزاب', 'Hizb index'))),
     body: ListView.separated(
-      itemCount: 30,
+      itemCount: quranHizbStarts.length,
       separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
       itemBuilder: (context, index) {
-        final start = _juzStarts[index];
+        final start = quranHizbStarts[index];
         final page = getPageNumber(start.$1, start.$2);
         return ListTile(
           leading: _SurahNumberBadge(number: index + 1),
           title: Text(
-            '${tr('الجزء', 'Juz')} ${index + 1}',
+            '${tr('الحزب', 'Hizb')} ${index + 1}',
             style: const TextStyle(fontWeight: FontWeight.w800),
           ),
           subtitle: Text(
@@ -139,20 +162,20 @@ class QuranSurahPickerSheet extends StatelessWidget {
   );
 }
 
-class QuranJuzPickerSheet extends StatelessWidget {
-  const QuranJuzPickerSheet({super.key});
+class QuranHizbPickerSheet extends StatelessWidget {
+  const QuranHizbPickerSheet({super.key});
 
   @override
   Widget build(BuildContext context) => SafeArea(
     child: SizedBox(
       height: MediaQuery.of(context).size.height * .65,
       child: ListView.builder(
-        itemCount: 30,
+        itemCount: quranHizbStarts.length,
         itemBuilder: (context, index) {
-          final start = _juzStarts[index];
+          final start = quranHizbStarts[index];
           return ListTile(
             leading: _SurahNumberBadge(number: index + 1),
-            title: Text('${tr('الجزء', 'Juz')} ${index + 1}'),
+            title: Text('${tr('الحزب', 'Hizb')} ${index + 1}'),
             subtitle: Text(_surahName(start.$1)),
             onTap: () => Navigator.pop(context, index + 1),
           );
@@ -180,26 +203,42 @@ class _QuranSearchPageState extends State<QuranSearchPage> {
   List<(int surah, int ayah)> _results = const [];
   bool _searched = false;
   bool _searching = false;
+  Timer? _searchTimer;
+  List<int> _surahResults = const [];
   int _selectedSurah = 0; // 0 = entire Quran.
+
+  void _updateQuery(String value, {bool immediate = false}) {
+    _searchTimer?.cancel();
+    final query = normalise(value.trim()).trim();
+    final selectedSurah = _selectedSurah;
+    setState(() {
+      _results = const [];
+      _searched = query.isNotEmpty;
+      _searching = query.isNotEmpty;
+      _surahResults = _matchingSurahs(value);
+    });
+    if (query.isEmpty) return;
+
+    // Give typing and paint a chance before scanning the whole Quran.
+    _searchTimer = Timer(
+      immediate ? Duration.zero : const Duration(milliseconds: 220),
+      () => _findVerses(query, selectedSurah),
+    );
+  }
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  Future<void> _search() async {
-    final query = _controller.text.trim();
-    if (query.isEmpty) return;
-    setState(() {
-      _searching = true;
-      _searched = true;
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+  void _findVerses(String query, int selectedSurah) {
+    if (!mounted) return;
+    var matches = const <(int, int)>[];
     try {
-      // qcf_quran.normalise removes tashkeel and unifies hamza/alif forms.
-      final response = searchWords(normalise(query));
-      final items = (response['result'] as List? ?? const [])
+      final response = searchWords(query);
+      matches = (response['result'] as List? ?? const [])
           .whereType<Map>()
           .map(
             (item) => (
@@ -207,60 +246,64 @@ class _QuranSearchPageState extends State<QuranSearchPage> {
               (item['verseNumber'] as num).toInt(),
             ),
           )
-          .where((verse) => _selectedSurah == 0 || verse.$1 == _selectedSurah)
+          .where((verse) => selectedSurah == 0 || verse.$1 == selectedSurah)
           .toList();
-      if (mounted) setState(() => _results = items);
     } catch (error) {
       debugPrint('Quran search failed: $error');
-      if (mounted) setState(() => _results = const []);
-    } finally {
-      if (mounted) setState(() => _searching = false);
     }
+    setState(() {
+      _results = matches;
+      _searching = false;
+    });
   }
 
   Widget _qcfResultText(BuildContext context, int surah, int ayah) {
     final page = getPageNumber(surah, ayah);
     final family = 'QCF_P${page.toString().padLeft(3, '0')}';
-    final full = getVerseQCF(surah, ayah, verseEndSymbol: true);
-    final text = getVerseQCF(surah, ayah, verseEndSymbol: false);
-    final hasTrailingNewline = full.endsWith('\n');
+    final text = reflowQcfVerse(
+      getVerseQCF(surah, ayah, verseEndSymbol: false),
+    );
     final fontSize = (getFontSize(page, context) * .82)
         .clamp(17.0, 30.0)
         .toDouble();
-    return Text.rich(
+    return QcfVerseText(surah: surah, ayah: ayah,
+      fallbackStyle: TextStyle(fontSize: fontSize, color: widget.theme.verseTextColor, height: 1.8),
+      child: Text.rich(
       TextSpan(
         style: TextStyle(
           color: widget.theme.verseTextColor,
           fontFamily: family,
-          package: 'qcf_quran',
           fontSize: fontSize,
           height: 1.8,
         ),
         children: [
-          TextSpan(text: text),
+          TextSpan(text: '$text\u2060'),
           TextSpan(
             text: getVerseNumberQCF(surah, ayah),
             style: TextStyle(
               fontFamily: family,
-              package: 'qcf_quran',
               color: widget.theme.verseNumberColor,
               backgroundColor: Colors.transparent,
             ),
           ),
-          if (hasTrailingNewline) const TextSpan(text: '\n'),
         ],
       ),
+      formatNumerals: false,
       locale: const Locale('ar'),
       textDirection: TextDirection.rtl,
       textAlign: TextAlign.right,
-    );
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
     final pageBg = widget.theme.pageBackgroundColor;
     final textColor = widget.theme.verseTextColor;
-    final palette = QuranReaderPalette(pageBg == const Color(0xFF19191B));
+    final blackBackground = pageBg == Colors.black;
+    final palette = QuranReaderPalette(
+      blackBackground || pageBg == QuranReaderPalette.darkBackground,
+      blackBackground: blackBackground,
+    );
     final accent = palette.accent;
     return Theme(
       data: Theme.of(context).copyWith(
@@ -272,8 +315,11 @@ class _QuranSearchPageState extends State<QuranSearchPage> {
           iconTheme: IconThemeData(color: accent),
           elevation: 0,
         ),
-        textSelectionTheme: TextSelectionThemeData(cursorColor: accent,
-          selectionColor: accent.withValues(alpha: .25), selectionHandleColor: accent),
+        textSelectionTheme: TextSelectionThemeData(
+          cursorColor: accent,
+          selectionColor: accent.withValues(alpha: .25),
+          selectionHandleColor: accent,
+        ),
         colorScheme: Theme.of(context).colorScheme.copyWith(
           primary: accent,
           surface: pageBg,
@@ -283,152 +329,185 @@ class _QuranSearchPageState extends State<QuranSearchPage> {
       child: Scaffold(
         backgroundColor: pageBg,
         appBar: AppBar(title: Text(tr('البحث في القرآن', 'Search the Quran'))),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextField(
-                cursorColor: accent,
-                controller: _controller,
-                textDirection: TextDirection.rtl,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _search(),
-                style: TextStyle(color: textColor),
-                decoration: InputDecoration(
-                  hintText: tr(
-                    'اكتب كلمة أو جزءًا من آية...',
-                    'Enter a word or phrase...',
-                  ),
-                  hintStyle: TextStyle(color: textColor.withValues(alpha: .55)),
-                  prefixIcon: Icon(Icons.search_rounded, color: accent),
-                  suffixIcon: IconButton(
-                    icon: Icon(Icons.arrow_forward_rounded, color: accent),
-                    onPressed: _search,
-                  ),
-                  filled: true,
-                  fillColor: pageBg.withValues(alpha: .92),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(15),
-                    borderSide: BorderSide(
-                      color: accent.withValues(alpha: .35),
+        body: CustomScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: TextField(
+                      cursorColor: accent,
+                      controller: _controller,
+                      textDirection: TextDirection.rtl,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _updateQuery,
+                      onSubmitted: (value) =>
+                          _updateQuery(value, immediate: true),
+                      style: TextStyle(color: textColor),
+                      decoration: InputDecoration(
+                        hintText: tr(
+                          'اكتب اسم سورة أو جزءًا من آية…',
+                          'Enter a surah name or part of a verse…',
+                        ),
+                        hintStyle: TextStyle(
+                          color: textColor.withValues(alpha: .55),
+                        ),
+                        prefixIcon: Icon(Icons.search_rounded, color: accent),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            Icons.arrow_forward_rounded,
+                            color: accent,
+                          ),
+                          onPressed: () =>
+                              _updateQuery(_controller.text, immediate: true),
+                        ),
+                        filled: true,
+                        fillColor: pageBg.withValues(alpha: .92),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(15),
+                          borderSide: BorderSide(
+                            color: accent.withValues(alpha: .35),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-              child: DropdownButtonFormField<int>(
-                value: _selectedSurah,
-                isExpanded: true,
-                dropdownColor: palette.toolbar,
-                decoration: InputDecoration(
-                  labelText: tr('تصفية البحث حسب السورة', 'Filter by surah'),
-                  labelStyle: TextStyle(color: accent),
-                  prefixIcon: Icon(Icons.filter_list_rounded, color: accent),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                ),
-                items: [
-                  DropdownMenuItem<int>(
-                    value: 0,
-                    child: Text(tr('القرآن كاملًا', 'Entire Quran')),
-                  ),
-                  for (var number = 1; number <= 114; number++)
-                    DropdownMenuItem<int>(
-                      value: number,
-                      child: Text('${number.toString().padLeft(3, '0')} - '
-                          '${isEnglish ? getSurahNameEnglish(number) : getSurahNameArabic(number)}'),
-                    ),
-                ],
-                onChanged: (surah) {
-                  setState(() => _selectedSurah = surah ?? 0);
-                  if (_searched && _controller.text.trim().isNotEmpty) {
-                    _search();
-                  }
-                },
-              ),
-            ),
-            if (_searched && !_searching)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 3),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${tr('عدد النتائج', 'Results')}: ${_results.length}',
-                    style: TextStyle(color: accent, fontSize: 12),
-                  ),
-                ),
-              ),
-            if (_searching)
-              LinearProgressIndicator(
-                minHeight: 2,
-                color: accent,
-                backgroundColor: pageBg,
-              ),
-            Expanded(
-              child: !_searched
-                  ? Center(
-                      child: Text(
-                        tr(
-                          'ابحث عن كلمة في آيات القرآن الكريم',
-                          'Search for a word in the Quran',
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: DropdownButtonFormField<int>(
+                      initialValue: _selectedSurah,
+                      isExpanded: true,
+                      dropdownColor: palette.toolbar,
+                      decoration: InputDecoration(
+                        labelText: tr(
+                          'تصفية الآيات حسب السورة',
+                          'Filter verses by surah',
                         ),
-                        style: TextStyle(
-                          color: textColor.withValues(alpha: .7),
+                        labelStyle: TextStyle(color: accent),
+                        prefixIcon: Icon(
+                          Icons.filter_list_rounded,
+                          color: accent,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(15),
                         ),
                       ),
-                    )
-                  : _results.isEmpty
-                  ? Center(
-                      child: Text(
-                        tr('لا توجد نتائج مطابقة', 'No matching verses found'),
-                        style: TextStyle(
-                          color: textColor.withValues(alpha: .7),
+                      items: [
+                        DropdownMenuItem<int>(
+                          value: 0,
+                          child: Text(tr('القرآن كاملًا', 'Entire Quran')),
                         ),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 22),
-                      itemCount: _results.length,
-                      separatorBuilder: (_, __) => Divider(
-                        height: 1,
-                        color: accent.withValues(alpha: .25),
-                      ),
-                      itemBuilder: (context, index) {
-                        final result = _results[index];
-                        return InkWell(
-                          onTap: () => widget.onOpenVerse(result.$1, result.$2),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 16,
-                              horizontal: 4,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _qcfResultText(context, result.$1, result.$2),
-                                const SizedBox(height: 9),
-                                Text(
-                                  '${_surahName(result.$1)} · ${tr('الآية', 'Ayah')} ${result.$2} · ${tr('صفحة', 'Page')} ${getPageNumber(result.$1, result.$2)}',
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(
-                                    color: accent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
+                        for (var number = 1; number <= 114; number++)
+                          DropdownMenuItem<int>(
+                            value: number,
+                            child: Text(
+                              '${number.toString().padLeft(3, '0')} - '
+                              '${isEnglish ? getSurahNameEnglish(number) : getSurahNameArabic(number)}',
                             ),
                           ),
-                        );
+                      ],
+                      onChanged: (surah) {
+                        _selectedSurah = surah ?? 0;
+                        _updateQuery(_controller.text, immediate: true);
                       },
                     ),
+                  ),
+                  if (_searched && !_searching)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 3,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          '${tr('نتائج الآيات', 'Verse results')}: ${_results.length}',
+                          style: TextStyle(color: accent, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  if (_searching)
+                    LinearProgressIndicator(
+                      minHeight: 2,
+                      color: accent,
+                      backgroundColor: pageBg,
+                    ),
+                ],
+              ),
             ),
+            if (_surahResults.isNotEmpty)
+              SliverList.builder(
+                itemCount: _surahResults.length,
+                itemBuilder: (_, index) {
+                  final surah = _surahResults[index];
+                  return ListTile(
+                    key: ValueKey('surah_search_result_$surah'),
+                    leading: _SurahNumberBadge(number: surah),
+                    title: Text(_surahName(surah)),
+                    subtitle: Text(
+                      '${tr('بداية السورة · صفحة', 'Start of surah · page')} ${getPageNumber(surah, 1)}',
+                    ),
+                    onTap: () => widget.onOpenVerse(surah, 1),
+                  );
+                },
+              ),
+            if (!_searching && _results.isEmpty && _surahResults.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(
+                    _searched
+                        ? tr('لا توجد نتائج مطابقة', 'No matches found')
+                        : tr(
+                            'ابحث باسم السورة أو بنص آية',
+                            'Search by surah name or verse text',
+                          ),
+                    style: TextStyle(color: textColor.withValues(alpha: .7)),
+                  ),
+                ),
+              ),
+            if (!_searching && _results.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 22),
+                sliver: SliverList.separated(
+                  itemCount: _results.length,
+                  separatorBuilder: (_, __) =>
+                      Divider(height: 1, color: accent.withValues(alpha: .25)),
+                  itemBuilder: (context, index) {
+                    final result = _results[index];
+                    return InkWell(
+                      onTap: () => widget.onOpenVerse(result.$1, result.$2),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 16,
+                          horizontal: 4,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _qcfResultText(context, result.$1, result.$2),
+                            const SizedBox(height: 9),
+                            Text(
+                              '${_surahName(result.$1)} · ${tr('الآية', 'Ayah')} ${result.$2} · ${tr('صفحة', 'Page')} ${getPageNumber(result.$1, result.$2)}',
+                              textAlign: TextAlign.right,
+                              style: TextStyle(
+                                color: accent,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
           ],
         ),
       ),
@@ -464,13 +543,14 @@ class _SurahNumberBadge extends StatelessWidget {
   }
 }
 
-
 class _MushafPageSliderThumb extends SliderComponentShape {
   const _MushafPageSliderThumb();
   @override
   Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(48, 24);
   @override
-  void paint(PaintingContext context, Offset center, {
+  void paint(
+    PaintingContext context,
+    Offset center, {
     required Animation<double> activationAnimation,
     required Animation<double> enableAnimation,
     required bool isDiscrete,
@@ -482,7 +562,13 @@ class _MushafPageSliderThumb extends SliderComponentShape {
     required double textScaleFactor,
     required Size sizeWithOverflow,
   }) {
-    final rect = RRect.fromRectAndRadius(Rect.fromCenter(center: center, width: 48, height: 24), const Radius.circular(12));
-    context.canvas.drawRRect(rect, Paint()..color = sliderTheme.thumbColor ?? Colors.teal);
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: center, width: 48, height: 24),
+      const Radius.circular(12),
+    );
+    context.canvas.drawRRect(
+      rect,
+      Paint()..color = sliderTheme.thumbColor ?? Colors.teal,
+    );
   }
 }

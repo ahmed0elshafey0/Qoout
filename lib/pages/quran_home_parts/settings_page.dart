@@ -5,17 +5,21 @@ class QuranSettingsPage extends StatefulWidget {
     super.key,
     this.onOpenSurah,
     required this.initialTheme,
+    required this.initialPureBlackBackground,
     required this.pageTheme,
     required this.isDark,
     required this.onThemeChanged,
+    required this.onPureBlackChanged,
     required this.onScrollChanged,
   });
 
   final ValueChanged<int>? onOpenSurah;
   final String initialTheme;
+  final bool initialPureBlackBackground;
   final QcfThemeData pageTheme;
   final bool isDark;
   final ValueChanged<String> onThemeChanged;
+  final ValueChanged<bool> onPureBlackChanged;
   final ValueChanged<bool> onScrollChanged;
 
   @override
@@ -23,9 +27,8 @@ class QuranSettingsPage extends StatefulWidget {
 }
 
 class _QuranSettingsPageState extends State<QuranSettingsPage> {
-  late String _selectedTheme = widget.initialTheme == 'sepia'
-      ? 'light'
-      : widget.initialTheme;
+  late String _selectedTheme = widget.initialTheme == 'black' ? 'dark' : widget.initialTheme;
+  late bool _pureBlackBackground = widget.initialPureBlackBackground;
   bool _verticalScroll = false;
 
   @override
@@ -65,12 +68,12 @@ class _QuranSettingsPageState extends State<QuranSettingsPage> {
     // Update the settings screen's own palette immediately too.
     final readerDark = _selectedTheme == 'dark' ||
         (_selectedTheme == 'auto' && Theme.of(context).brightness == Brightness.dark);
-    final readerPalette = QuranReaderPalette(readerDark);
+    final blackBackground = readerDark && _pureBlackBackground;
+    final readerPalette = QuranReaderPalette(readerDark, blackBackground: blackBackground);
     final pageBg = readerPalette.background;
     final textColor = readerPalette.text;
     final accent = readerPalette.accent;
     final base = Theme.of(context);
-    final onAccent = readerDark ? const Color(0xFF242424) : Colors.white;
     final baseScheme = base.colorScheme.copyWith(
       brightness: readerDark ? Brightness.dark : Brightness.light,
       primary: accent,
@@ -88,21 +91,11 @@ class _QuranSettingsPageState extends State<QuranSettingsPage> {
         bodyColor: textColor,
         displayColor: textColor,
       ),
-      cardTheme: CardThemeData(color: QuranReaderPalette(readerDark).card,
+      cardTheme: CardThemeData(color: QuranReaderPalette(readerDark, blackBackground: blackBackground).card,
         surfaceTintColor: Colors.transparent, elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
       listTileTheme: ListTileThemeData(iconColor: accent, textColor: textColor),
-      // Explicit colours: the default switch uses tinted surface colours that
-      // looked like a translucent blue layer over the toggle.
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? onAccent : textColor.withValues(alpha: .60)),
-        trackColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? accent : textColor.withValues(alpha: .14)),
-        trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? Colors.transparent : textColor.withValues(alpha: .38)),
-        overlayColor: WidgetStateProperty.all(accent.withValues(alpha: .10)),
-      ),
+      switchTheme: cleanSwitchTheme(accent),
       radioTheme: RadioThemeData(
         fillColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.selected)
@@ -111,7 +104,7 @@ class _QuranSettingsPageState extends State<QuranSettingsPage> {
         ),
       ),
       appBarTheme: base.appBarTheme.copyWith(
-        backgroundColor: QuranReaderPalette(readerDark).toolbar,
+        backgroundColor: QuranReaderPalette(readerDark, blackBackground: blackBackground).toolbar,
         foregroundColor: textColor,
         iconTheme: IconThemeData(color: accent),
         elevation: 0,
@@ -127,81 +120,70 @@ class _QuranSettingsPageState extends State<QuranSettingsPage> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           children: [
-            Container(
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: readerDark ? .13 : .10),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: accent.withValues(alpha: .35)),
-              ),
-              child: Row(
+            RadioGroup<String>(
+              groupValue: _selectedTheme,
+              onChanged: _selectTheme,
+              child: Column(
                 children: [
-                  Icon(Icons.tune_rounded, color: accent, size: 23),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      tr('مظهر صفحات المصحف', 'Mushaf page appearance'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: textColor,
+                  RadioListTile<String>(
+                    value: 'auto',
+                    activeColor: accent,
+                    title: Text(tr('تلقائي حسب مظهر التطبيق', 'Follow app theme')),
+                    subtitle: Text(
+                      tr(
+                        'يتغير تلقائيًا مع الوضع الفاتح والداكن',
+                        'Follows the app light and dark modes',
                       ),
                     ),
+                    secondary: Icon(Icons.brightness_auto_rounded, color: accent),
+                  ),
+                  RadioListTile<String>(
+                    value: 'light',
+                    activeColor: accent,
+                    title: Text(tr('فاتح', 'Light')),
+                    secondary: Icon(Icons.light_mode_rounded, color: accent),
+                  ),
+                  RadioListTile<String>(
+                    value: 'dark',
+                    activeColor: accent,
+                    title: Text(tr('داكن', 'Dark')),
+                    secondary: Icon(Icons.dark_mode_rounded, color: accent),
+                  ),
+                  RadioListTile<String>(
+                    value: 'sepia',
+                    activeColor: accent,
+                    title: Text(tr('ورقي', 'Paper')),
+                    secondary: Icon(Icons.menu_book_outlined, color: accent),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 10),
-            RadioListTile<String>(
-              value: 'auto',
-              groupValue: _selectedTheme,
-              activeColor: accent,
-              title: Text(tr('تلقائي حسب مظهر التطبيق', 'Follow app theme')),
-              subtitle: Text(
-                tr(
-                  'يتغير تلقائيًا مع الوضع الفاتح والداكن',
-                  'Follows the app light and dark modes',
-                ),
+            if (readerDark)
+              SwitchListTile(
+                controlAffinity: ListTileControlAffinity.trailing,
+                value: blackBackground,
+                secondary: Icon(Icons.contrast_rounded, color: accent),
+                title: Text(tr('خلفية سوداء بالكامل', 'Pure black background')),
+                onChanged: (enabled) {
+                  setState(() => _pureBlackBackground = enabled);
+                  widget.onPureBlackChanged(enabled);
+                },
               ),
-              secondary: Icon(Icons.brightness_auto_rounded, color: accent),
-              onChanged: _selectTheme,
-            ),
-            RadioListTile<String>(
-              value: 'light',
-              groupValue: _selectedTheme,
-              activeColor: accent,
-              title: Text(tr('فاتح', 'Light')),
-              secondary: Icon(Icons.light_mode_rounded, color: accent),
-              onChanged: _selectTheme,
-            ),
-            RadioListTile<String>(
-              value: 'dark',
-              groupValue: _selectedTheme,
-              activeColor: accent,
-              title: Text(tr('داكن', 'Dark')),
-              secondary: Icon(Icons.dark_mode_rounded, color: accent),
-              onChanged: _selectTheme,
-            ),
             const SizedBox(height: 10),
-            Card(child: SwitchListTile(
+            SwitchListTile(
+              controlAffinity: ListTileControlAffinity.trailing,
               key: const ValueKey('quran_vertical_scroll'),
               value: _verticalScroll,
               secondary: Icon(Icons.swap_vert_rounded, color: accent),
               title: Text(tr('التصفح العمودي', 'Vertical browsing')),
-              subtitle: Text(
-                tr(
-                  'قلب الصفحات من أسفل لأعلى بدل التصفح الأفقي (في الوضع الرأسي للهاتف)',
-                  'Turn pages up/down instead of left/right (phone portrait mode)',
-                ),
-              ),
               onChanged: _setVerticalScroll,
-            )),
+            ),
             const SizedBox(height: 16),
             Card(child: ListTile(
               leading: Icon(Icons.menu_book_outlined, color: accent),
               title: Text(tr('التلاوات المحملة', 'Downloaded recitations')),
               subtitle: Text(tr('إدارة السور المحملة حسب القارئ', 'Manage downloaded surahs by reciter')),
-              trailing: Icon(Icons.chevron_left_rounded, color: accent),
+              trailing: Icon(Icons.chevron_right_rounded, color: accent),
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) => QuranAudioDownloadsPage(
@@ -213,7 +195,7 @@ class _QuranSettingsPageState extends State<QuranSettingsPage> {
             )),
             Card(child: ListTile(
               key: const ValueKey('quran_tafsir_downloads'),
-              leading: Icon(Icons.download_for_offline_outlined, color: accent),
+              leading: QooutIslamIcon('tafsir', color: accent, size: 24),
               title: Text(tr('تحميل التفاسير', 'Download tafsirs')),
               subtitle: Text(
                 tr(
@@ -221,7 +203,7 @@ class _QuranSettingsPageState extends State<QuranSettingsPage> {
                   'Manage offline downloads, visibility and order',
                 ),
               ),
-              trailing: Icon(Icons.chevron_left_rounded, color: accent),
+              trailing: Icon(Icons.chevron_right_rounded, color: accent),
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) => TafsirDownloadsPage(

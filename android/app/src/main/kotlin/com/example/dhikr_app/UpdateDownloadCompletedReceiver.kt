@@ -18,6 +18,17 @@ class UpdateDownloadCompletedReceiver : BroadcastReceiver() {
         val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
         if (downloadId <= 0L) return
 
+        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        if (prefs.getLong("flutter.qoout_update_download_manager_id", 0L) != downloadId) return
+        val pending = goAsync()
+        Thread {
+            try { persist(context, downloadId) }
+            catch (error: Exception) { android.util.Log.w("QooutUpdater", "Could not persist completed APK", error) }
+            finally { pending.finish() }
+        }.start()
+    }
+
+    private fun persist(context: Context, downloadId: Long) {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
         val cursor = manager.query(DownloadManager.Query().setFilterById(downloadId)) ?: return
         cursor.use {
@@ -32,22 +43,27 @@ class UpdateDownloadCompletedReceiver : BroadcastReceiver() {
             val destinationDirectory = File(context.filesDir, "qoout_updates")
             if (!destinationDirectory.exists() && !destinationDirectory.mkdirs()) return
             val destination = File(destinationDirectory, fileName)
+            val file = persistApk(manager, downloadId, destination)
+            QooutDailyUpdateScheduler.downloadCompleted(context, file)
+        }
+    }
+
+    companion object {
+        @Synchronized
+        fun persistApk(manager: DownloadManager, id: Long, destination: File): File {
+            if (destination.isFile && destination.length() >= 4L) return destination
+            val directory = requireNotNull(destination.parentFile)
+            check(directory.isDirectory || directory.mkdirs())
+            val temp = File.createTempFile("update-", ".part", directory)
             try {
-                manager.openDownloadedFile(downloadId).use { descriptor ->
-                    FileInputStream(descriptor.fileDescriptor).use { input ->
-                        destination.outputStream().use { output -> input.copyTo(output) }
+                manager.openDownloadedFile(id).use { fd ->
+                    FileInputStream(fd.fileDescriptor).use { input ->
+                        temp.outputStream().use { out -> input.copyTo(out) }
                     }
                 }
-                if (destination.length() < 4L) {
-                    destination.delete()
-                    android.util.Log.e("QooutUpdater", "Update APK copy was incomplete: $fileName")
-                } else {
-                    android.util.Log.i("QooutUpdater", "Update APK is safely stored in app files: $fileName")
-                }
-            } catch (error: Exception) {
-                destination.delete()
-                android.util.Log.e("QooutUpdater", "Could not persist downloaded APK", error)
-            }
+                check(temp.length() >= 4L && temp.renameTo(destination))
+                return destination
+            } finally { temp.delete() }
         }
     }
 }

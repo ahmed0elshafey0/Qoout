@@ -114,7 +114,7 @@ class _HadithChaptersPageState extends State<HadithChaptersPage> {
                           child: ListTile(
                             leading: Icon(Icons.library_books_outlined, color: appPalette.icon),
                             title: Text(label, style: TextStyle(fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface)),
-                            trailing: Icon(isEnglish ? Icons.chevron_right : Icons.chevron_left, color: theme.colorScheme.onSurfaceVariant),
+                            trailing: Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
                             onTap: () => Navigator.push(
                               context,
                               FastPageRoute(builder: (_) => HadithReaderPage(book: widget.book, path: path, title: label)),
@@ -168,7 +168,10 @@ class _Hadith {
   }
 }
 
-Future<List<_Hadith>> _readHadiths(String path) async {
+Future<List<_Hadith>> _readHadiths(String path) =>
+    compute(_readHadithFile, path, debugLabel: 'hadith.decode');
+
+Future<List<_Hadith>> _readHadithFile(String path) async {
   final raw = await File(path).readAsString();
   final decoded = jsonDecode(raw);
   final list = decoded is List

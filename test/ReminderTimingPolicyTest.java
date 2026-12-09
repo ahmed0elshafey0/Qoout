@@ -39,6 +39,17 @@ public class ReminderTimingPolicyTest {
         try { ReminderTimingPolicy.wallTimeMillis(2026, 11, 13, 25, 0, cairo); }
         catch (IllegalArgumentException expected) { invalid = true; }
         check(invalid, "invalid wall clock rejected");
+        long prayerAt = morning;
+        long iqamaAt = prayerAt + 20 * 60_000L;
+        long quietStart = prayerAt - 10 * 60_000L;
+        long quietEnd = iqamaAt + 10 * 60_000L;
+        check(!ReminderTimingPolicy.isInQuietWindow(quietStart - 1, quietStart, quietEnd), "before 10-minute silence allowed");
+        check(ReminderTimingPolicy.isInQuietWindow(quietStart, quietStart, quietEnd), "quiet begins exactly 10 minutes before prayer");
+        check(ReminderTimingPolicy.isInQuietWindow(prayerAt, quietStart, quietEnd), "adhan inside quiet window");
+        check(ReminderTimingPolicy.isInQuietWindow(iqamaAt, quietStart, quietEnd), "iqama inside quiet window");
+        check(ReminderTimingPolicy.isInQuietWindow(quietEnd - 1, quietStart, quietEnd), "quiet ends just after iqama");
+        check(!ReminderTimingPolicy.isInQuietWindow(quietEnd, quietStart, quietEnd), "reminders resume 10 minutes after iqama");
+        check(!ReminderTimingPolicy.isInQuietWindow(prayerAt, quietEnd, quietStart), "invalid window must never block reminders");
         System.out.println("Reminder timing policy: " + checks + " checks passed.");
     }
 }

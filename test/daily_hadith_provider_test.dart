@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/daily_hadith_provider.dart';
+import 'package:qoout/daily_hadith_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

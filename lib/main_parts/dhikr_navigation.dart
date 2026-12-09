@@ -28,10 +28,10 @@ void openDhikrCollection(BuildContext context, String title) {
   if (guidedTitles.contains(title)) {
     final entries = adhkarFor(title);
     final items = entries.asMap().entries.map((item) => _GuidedDhikrItem(
-      storageIndex: item.key,
+      storageIndex: _dhikrStorageIndex(title, item.key),
       entry: item.value,
     )).toList(growable: false);
-    Navigator.push(context, FastPageRoute(builder: (_) => GuidedTasbihPage(
+    Navigator.push(context, FastPageRoute(builder: (_) => _GuidedTasbihPage(
       storageTitle: title,
       displayTitle: title,
       items: items,
@@ -49,7 +49,7 @@ void _openGuidedSubset(
   required String displayTitle,
   required List<_GuidedDhikrItem> items,
 }) {
-  Navigator.push(context, FastPageRoute(builder: (_) => GuidedTasbihPage(
+  Navigator.push(context, FastPageRoute(builder: (_) => _GuidedTasbihPage(
     storageTitle: storageTitle,
     displayTitle: displayTitle,
     items: items,
@@ -68,7 +68,6 @@ class DhikrSunnahGroupsPage extends StatelessWidget {
     for (final item in allItems) {
       groups.putIfAbsent(item.entry.category, () => []).add(item);
     }
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(title: Text(tr('أذكار من السنة'), style: const TextStyle(fontWeight: FontWeight.w800))),

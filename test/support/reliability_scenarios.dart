@@ -1,6 +1,6 @@
 import 'dart:async';
-import '../../lib/library/metadata_queue.dart';
-import '../../lib/utils/bounded_async_cache.dart';
+import 'package:qoout/library/metadata_queue.dart';
+import 'package:qoout/utils/bounded_async_cache.dart';
 
 void check(bool result, String message) {
   if (!result) throw StateError(message);

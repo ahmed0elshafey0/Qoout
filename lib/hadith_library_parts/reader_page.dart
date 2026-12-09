@@ -41,7 +41,6 @@ class _HadithReaderPageState extends State<HadithReaderPage> {
   }
 
   String _shareContent(_Hadith hadith) {
-    final number = hadith.idInBook ?? hadith.id ?? 0;
     final parts = <String>[
       '${widget.book.displayTitle} | ${widget.title}',
       if (_gradeLabel(hadith).isNotEmpty) 'الحكم: ${_gradeLabel(hadith)}',
@@ -299,14 +298,14 @@ class _HadithReadingPage extends StatelessWidget {
             Text(chapterTitle, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
             const Divider(height: 24),
             if (arabicParts != null) ...[
-              SelectableText(
+              QooutSelectableText(
                 arabicParts.isnad,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.justify,
                 style: TextStyle(color: _green, fontSize: 15.5, height: 1.9, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 10),
-              SelectableText(
+              QooutSelectableText(
                 arabicParts.matn,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.justify,
@@ -319,7 +318,7 @@ class _HadithReadingPage extends StatelessWidget {
                 ),
               ),
             ] else
-              SelectableText(
+              QooutSelectableText(
                 hadith.arabic,
                 textDirection: TextDirection.rtl,
                 textAlign: TextAlign.justify,
@@ -343,7 +342,7 @@ class _HadithReadingPage extends StatelessWidget {
                 const SizedBox(height: 8),
               ],
               if (hadith.english.trim().isNotEmpty)
-                SelectableText(
+                QooutSelectableText(
                   hadith.english.trim(),
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
@@ -397,7 +396,7 @@ class _HadithCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 13),
-          SelectableText(hadith.arabic, textDirection: TextDirection.rtl, textAlign: TextAlign.justify,
+          QooutSelectableText(hadith.arabic, textDirection: TextDirection.rtl, textAlign: TextAlign.justify,
               style: TextStyle(
                 fontSize: 19,
                 height: 2.0,

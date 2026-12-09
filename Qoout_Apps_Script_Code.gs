@@ -44,7 +44,7 @@ function doPost(e) {
       throw new Error('معرّف تثبيت التطبيق غير صالح.');
     }
 
-    const message = cleanText(data.message, 5000);
+    const message = cleanText(data.message, Infinity);
     if (message.length < 10) {
       throw new Error('يرجى كتابة تفاصيل المشكلة بشكل أوضح.');
     }

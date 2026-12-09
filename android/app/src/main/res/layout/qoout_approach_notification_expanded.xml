@@ -25,14 +25,14 @@
                 android:layout_height="wrap_content"
                 android:singleLine="true"
                 android:ellipsize="end"
-                android:textColor="?android:attr/textColorPrimary"
+                android:textColor="@color/qoout_counter_text"
                 android:textSize="13sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/qoout_approach_prayer_time"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:textColor="?android:attr/textColorSecondary"
+                android:textColor="@color/qoout_counter_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
         <Chronometer
@@ -42,7 +42,7 @@
             android:minWidth="52dp"
             android:gravity="center"
             android:singleLine="true"
-            android:textColor="#D32F2F"
+            android:textColor="@color/qoout_counter_countdown"
             android:textSize="16sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -54,6 +54,6 @@
         android:layout_marginTop="4dp"
         android:maxLines="3"
         android:ellipsize="end"
-        android:textColor="?android:attr/textColorPrimary"
+        android:textColor="@color/qoout_counter_text"
         android:textSize="12sp" />
 </LinearLayout>

@@ -26,7 +26,8 @@ class _LocationSettingsReturn extends WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) _left = true;
-    if (_left && state == AppLifecycleState.resumed && !returned.isCompleted)
+    if (_left && state == AppLifecycleState.resumed && !returned.isCompleted) {
       returned.complete();
+    }
   }
 }

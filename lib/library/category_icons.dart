@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
-// Shamela's stable category IDs. Icons come from Flutter Material Icons.
+import '../qoout_svg_icons.dart';
+
+const shamelaLibraryPath = 'books/shamela_liberary';
+
+// Material fallbacks for Shamela's stable category IDs.
 const shamelaCategoryIcons = <int, IconData>{
   1: Icons.mosque_outlined, // العقيدة
   2: Icons.forum_outlined, // الفرق والردود
-  3: Icons.menu_book_rounded, // التفسير
   4: Icons.lightbulb_outline_rounded, // علوم القرآن
   5: Icons.record_voice_over_outlined, // التجويد والقراءات
   6: Icons.auto_stories_outlined, // كتب السنة
@@ -43,8 +46,74 @@ const shamelaCategoryIcons = <int, IconData>{
   39: Icons.library_books_outlined, // كتب عامة
   40: Icons.science_outlined, // علوم أخرى
 };
-IconData shamelaCategoryIcon(String path) {
-  final name = path.split('/').last;
-  final id = int.tryParse(name.split('__').first);
-  return shamelaCategoryIcons[id] ?? Icons.category_outlined;
+const _shamelaIslamicons = <int, String>{
+  1: 'aqidah-heart',
+  3: 'tafsir',
+  4: 'asbab-al-nuzul',
+  5: 'tajweed',
+  6: 'hadith-books',
+  7: 'sharh',
+  8: 'isnad',
+  10: 'hadith-book',
+  14: 'fiqh-book',
+  15: 'fiqh-book',
+  16: 'fiqh-book',
+  17: 'fiqh-book',
+  18: 'fiqh',
+  21: 'inheritance',
+  22: 'fatwas',
+  23: 'tazkiyah',
+  24: 'seerah',
+  25: 'islamic-history',
+  26: 'biographies',
+  27: 'genealogy',
+  30: 'dictionary',
+  31: 'grammar',
+  34: 'poetry',
+  39: 'books',
+};
+
+int? _shamelaCategoryId(String category) {
+  final prefixEnd = category.indexOf('__');
+  return prefixEnd < 1 ? null : int.tryParse(category.substring(0, prefixEnd));
+}
+
+String? shamelaCategoryIslamIcon(String path) =>
+    _shamelaIslamicons[_shamelaCategoryId(path.split('/').last)];
+
+// A book path keeps its category segment both in the catalog and on disk.
+Widget? shamelaBookCategoryGlyph(
+  String? bookPath, {
+  required Color color,
+  required double size,
+}) {
+  if (bookPath == null || !bookPath.startsWith('$shamelaLibraryPath/')) {
+    return null;
+  }
+  final relativePath = bookPath.substring(shamelaLibraryPath.length + 1);
+  final separator = relativePath.indexOf('/');
+  if (separator < 1) return null;
+  final category = relativePath.substring(0, separator);
+  final id = _shamelaCategoryId(category);
+  if (id != 3 && !shamelaCategoryIcons.containsKey(id)) {
+    return null;
+  }
+  return shamelaCategoryGlyph(category, color: color, size: size);
+}
+
+Widget shamelaCategoryGlyph(
+  String path, {
+  required Color color,
+  required double size,
+}) {
+  final id = _shamelaCategoryId(path.split('/').last);
+  if (id == 3) return QooutAyahIcon(color: color, size: size);
+  final islamIcon = _shamelaIslamicons[id];
+  return islamIcon == null
+      ? Icon(
+          shamelaCategoryIcons[id] ?? Icons.category_outlined,
+          color: color,
+          size: size,
+        )
+      : QooutIslamIcon(islamIcon, color: color, size: size);
 }

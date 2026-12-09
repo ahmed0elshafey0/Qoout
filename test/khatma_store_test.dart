@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../lib/quran/khatma_store.dart';
+import 'package:qoout/quran/khatma_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

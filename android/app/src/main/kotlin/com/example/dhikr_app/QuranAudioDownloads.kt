@@ -277,6 +277,34 @@ class QuranAudioDownloads(context: Context, messenger: BinaryMessenger) {
         }
     }
 
+    internal fun portableFiles(): Map<String, File> {
+        val pattern = Regex("r([0-9]+)_([0-9]{3})\\.mp3")
+        return root.listFiles().orEmpty().mapNotNull { entry ->
+            val match = pattern.matchEntire(entry.name) ?: return@mapNotNull null
+            val reader = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+            val surah = match.groupValues[2].toInt()
+            if (!isKnownRecording(reader, surah) || !entry.name.equals(file(reader, surah).name) ||
+                status(reader, surah)["state"] != "complete") return@mapNotNull null
+            entry.name to entry
+        }.toMap()
+    }
+
+    internal fun isKnownRecording(reader: Int, surah: Int): Boolean =
+        folders.containsKey(reader) && surah in 1..114
+
+    internal fun restoreRecording(reader: Int, surah: Int, source: File): Boolean {
+        require(isKnownRecording(reader, surah) && validAudio(source))
+        val target = file(reader, surah)
+        if (target.exists() || status(reader, surah)["state"] in listOf("downloading", "waiting")) {
+            return false
+        }
+        val k = key(reader, surah)
+        if (!QooutContentTransfer.copyIfMissing(source, target)) return false
+        check(prefs.edit().remove(k).putBoolean("${k}_complete", true)
+            .putLong("${k}_size", target.length()).commit())
+        return true
+    }
+
     private fun key(reader: Int, surah: Int) = "r${reader}_s${surah}"
     private fun file(reader: Int, surah: Int) = File(root, "r${reader}_${surah.toString().padStart(3, '0')}.mp3")
 

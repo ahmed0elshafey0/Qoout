@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import '../app_localizations.dart';
 
 Future<T?> showZakatChoice<T>(BuildContext context,

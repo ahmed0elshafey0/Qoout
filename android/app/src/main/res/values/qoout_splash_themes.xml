@@ -1,10 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-<style name="QooutSplashGreen" parent="LaunchTheme">
-<item name="android:windowBackground">@drawable/qoout_launch_green</item>
-<item name="android:statusBarColor">#166A46</item><item name="android:navigationBarColor">#166A46</item>
-</style>
-<style name="QooutSplashCyan" parent="LaunchTheme">
-<item name="android:windowBackground">@drawable/qoout_launch_cyan</item>
-<item name="android:statusBarColor">#006E6F</item><item name="android:navigationBarColor">#006E6F</item>
-</style>
+    <style name="QooutSplashGreen" parent="LaunchTheme">
+        <item name="android:windowBackground">#166A46</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#166A46</item>
+        <item name="android:navigationBarColor">#166A46</item>
+    </style>
+    <style name="QooutSplashDarkGreen" parent="LaunchTheme">
+        <item name="android:windowBackground">#203B2C</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#203B2C</item>
+        <item name="android:navigationBarColor">#203B2C</item>
+    </style>
+    <style name="QooutSplashBlue" parent="LaunchTheme">
+        <item name="android:windowBackground">#346782</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#346782</item>
+        <item name="android:navigationBarColor">#346782</item>
+    </style>
+    <style name="QooutSplashDarkBlue" parent="LaunchTheme">
+        <item name="android:windowBackground">#1F3E4E</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#1F3E4E</item>
+        <item name="android:navigationBarColor">#1F3E4E</item>
+    </style>
+    <style name="QooutSplashCyan" parent="LaunchTheme">
+        <item name="android:windowBackground">#007070</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#007070</item>
+        <item name="android:navigationBarColor">#007070</item>
+    </style>
+    <style name="QooutSplashDarkCyan" parent="LaunchTheme">
+        <item name="android:windowBackground">#004F4F</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#004F4F</item>
+        <item name="android:navigationBarColor">#004F4F</item>
+    </style>
 </resources>

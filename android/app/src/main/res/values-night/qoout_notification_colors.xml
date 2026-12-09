@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qoout_counter_text">#FFFFFF</color>
+    <color name="qoout_counter_secondary">#DEDEDE</color>
+    <color name="qoout_counter_countdown">#FF797D</color>
+    <color name="qoout_counter_elapsed">#81D8AC</color>
+</resources>

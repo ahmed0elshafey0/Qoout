@@ -1,14 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-<style name="QooutSplashGreen" parent="LaunchTheme">
-<item name="android:windowBackground">@drawable/qoout_launch_green</item>
-<item name="android:windowSplashScreenBackground">#166A46</item><item name="android:windowSplashScreenIconBackgroundColor">#166A46</item><item name="android:statusBarColor">#166A46</item><item name="android:navigationBarColor">#166A46</item>
-<item name="android:windowSplashScreenAnimatedIcon">@drawable/qoout_splash_mark</item>
-<item name="android:windowSplashScreenAnimationDuration">0</item>
-</style>
-<style name="QooutSplashCyan" parent="LaunchTheme">
-<item name="android:windowBackground">@drawable/qoout_launch_cyan</item>
-<item name="android:windowSplashScreenBackground">#006E6F</item><item name="android:windowSplashScreenIconBackgroundColor">#006E6F</item><item name="android:statusBarColor">#006E6F</item><item name="android:navigationBarColor">#006E6F</item>
-<item name="android:windowSplashScreenAnimatedIcon">@drawable/qoout_splash_mark</item>
-<item name="android:windowSplashScreenAnimationDuration">0</item>
-</style>
+    <style name="QooutSplashGreen" parent="LaunchTheme">
+        <item name="android:windowBackground">#166A46</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#166A46</item>
+        <item name="android:navigationBarColor">#166A46</item>
+        <item name="android:windowSplashScreenBackground">#166A46</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#166A46</item>
+    </style>
+    <style name="QooutSplashDarkGreen" parent="LaunchTheme">
+        <item name="android:windowBackground">#203B2C</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#203B2C</item>
+        <item name="android:navigationBarColor">#203B2C</item>
+        <item name="android:windowSplashScreenBackground">#203B2C</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#203B2C</item>
+    </style>
+    <style name="QooutSplashBlue" parent="LaunchTheme">
+        <item name="android:windowBackground">#346782</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#346782</item>
+        <item name="android:navigationBarColor">#346782</item>
+        <item name="android:windowSplashScreenBackground">#346782</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#346782</item>
+    </style>
+    <style name="QooutSplashDarkBlue" parent="LaunchTheme">
+        <item name="android:windowBackground">#1F3E4E</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#1F3E4E</item>
+        <item name="android:navigationBarColor">#1F3E4E</item>
+        <item name="android:windowSplashScreenBackground">#1F3E4E</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#1F3E4E</item>
+    </style>
+    <style name="QooutSplashCyan" parent="LaunchTheme">
+        <item name="android:windowBackground">#007070</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#007070</item>
+        <item name="android:navigationBarColor">#007070</item>
+        <item name="android:windowSplashScreenBackground">#007070</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#007070</item>
+    </style>
+    <style name="QooutSplashDarkCyan" parent="LaunchTheme">
+        <item name="android:windowBackground">#004F4F</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">#004F4F</item>
+        <item name="android:navigationBarColor">#004F4F</item>
+        <item name="android:windowSplashScreenBackground">#004F4F</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#004F4F</item>
+    </style>
+    <style name="QooutSplashAutoGreenGreen" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_green_green</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_green_green</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_green_green</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_green_green</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_green_green</item>
+    </style>
+    <style name="QooutSplashAutoGreenBlue" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_green_blue</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_green_blue</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_green_blue</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_green_blue</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_green_blue</item>
+    </style>
+    <style name="QooutSplashAutoGreenCyan" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_green_cyan</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_green_cyan</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_green_cyan</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_green_cyan</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_green_cyan</item>
+    </style>
+    <style name="QooutSplashAutoBlueGreen" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_blue_green</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_blue_green</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_blue_green</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_blue_green</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_blue_green</item>
+    </style>
+    <style name="QooutSplashAutoBlueBlue" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_blue_blue</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_blue_blue</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_blue_blue</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_blue_blue</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_blue_blue</item>
+    </style>
+    <style name="QooutSplashAutoBlueCyan" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_blue_cyan</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_blue_cyan</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_blue_cyan</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_blue_cyan</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_blue_cyan</item>
+    </style>
+    <style name="QooutSplashAutoBlueCustom" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_blue_custom</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_blue_custom</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_blue_custom</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_blue_custom</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_blue_custom</item>
+    </style>
+    <style name="QooutSplashAutoCyanGreen" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_cyan_green</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_cyan_green</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_cyan_green</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_cyan_green</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_cyan_green</item>
+    </style>
+    <style name="QooutSplashAutoCyanBlue" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_cyan_blue</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_cyan_blue</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_cyan_blue</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_cyan_blue</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_cyan_blue</item>
+    </style>
+    <style name="QooutSplashAutoCyanCyan" parent="LaunchTheme">
+        <item name="android:windowBackground">@color/qoout_splash_auto_cyan_cyan</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_cyan_cyan</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_cyan_cyan</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_cyan_cyan</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_cyan_cyan</item>
+    </style>
+    <style name="QooutSplashAutoGreenCustom" parent="LaunchTheme">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowBackground">@color/qoout_splash_auto_green_custom</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_green_custom</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_green_custom</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_green_custom</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_green_custom</item>
+    </style>
+    <style name="QooutSplashAutoCyanCustom" parent="LaunchTheme">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowBackground">@color/qoout_splash_auto_cyan_custom</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_cyan_custom</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_cyan_custom</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_cyan_custom</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_cyan_custom</item>
+    </style>
+    <style name="QooutSplashAutoCustomGreen" parent="LaunchTheme">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowBackground">@color/qoout_splash_auto_custom_green</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_custom_green</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_custom_green</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_custom_green</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_custom_green</item>
+    </style>
+    <style name="QooutSplashAutoCustomBlue" parent="LaunchTheme">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowBackground">@color/qoout_splash_auto_custom_blue</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_custom_blue</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_custom_blue</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_custom_blue</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_custom_blue</item>
+    </style>
+    <style name="QooutSplashAutoCustomCyan" parent="LaunchTheme">
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowBackground">@color/qoout_splash_auto_custom_cyan</item>
+        <item name="android:statusBarColor">@color/qoout_splash_auto_custom_cyan</item>
+        <item name="android:navigationBarColor">@color/qoout_splash_auto_custom_cyan</item>
+        <item name="android:windowSplashScreenBackground">@color/qoout_splash_auto_custom_cyan</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/qoout_splash_auto_custom_cyan</item>
+    </style>
 </resources>

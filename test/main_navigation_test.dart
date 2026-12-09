@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qcf_quran/qcf_quran.dart';
 
-import '../lib/main.dart';
-import '../lib/pages/quran_home_page.dart';
-import '../lib/quran/reader_drawer.dart';
+import 'package:qoout/main.dart';
+import 'package:qoout/pages/quran_home_page.dart';
+import 'package:qoout/quran/reader_drawer.dart';
 
 void main() {
   testWidgets('starts on the middle Home destination with Quran at the physical right', (tester) async {

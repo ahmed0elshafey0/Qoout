@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" overflow="visible" class="islamicon islamicon-islamic-library">
+  <path d="M1.75 22.25h20.5"/>
+  <path d="M3.8 22.25V10.4625C3.8 6.465 7.285 3.595 12 1.75c4.715 1.845 8.2 4.715 8.2 8.7125V22.25"/>
+  <path d="M3.8 14.5625h16.4"/>
+  <path d="M7.9 14.5625V9.95"/>
+  <path d="M10.975 14.5625V8.4125"/>
+  <path d="m13.025 9.95l2.05 4.6125"/>
+  <path d="M7.9 22.25v-4.6125"/>
+  <path d="M10.975 22.25v-5.125"/>
+  <path d="m13.025 17.74l2.05 4.51"/>
+  <path d="M17.74 22.25v-4.6125"/>
+</svg>

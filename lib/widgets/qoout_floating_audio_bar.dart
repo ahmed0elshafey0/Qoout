@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import 'package:qcf_quran/qcf_quran.dart';
 
 import '../app_localizations.dart';
 import '../app_palette.dart';
+import '../qoout_svg_icons.dart';
 import '../quran/audio/audio_engine.dart';
 import '../radio/radio_catalog.dart';
 import 'qoout_mini_audio_wave.dart';
@@ -109,11 +111,10 @@ class QooutFloatingAudioBar extends StatelessWidget {
                                 child: Row(
                                   textDirection: TextDirection.rtl,
                                   children: [
-                                    Icon(
-                                      isRadio ? Icons.radio_rounded : Icons.menu_book_rounded,
-                                      size: 19,
-                                      color: accent,
-                                    ),
+                                    if (isRadio)
+                                      Icon(Icons.radio_rounded, size: 19, color: accent)
+                                    else
+                                      QooutAyahIcon(size: 19, color: accent),
                                     const SizedBox(width: 6),
                                     Expanded(child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.stretch,

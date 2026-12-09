@@ -50,12 +50,15 @@ class BookStorageService {
         request.followRedirects = true;
         request.maxRedirects = 8;
         request.headers.set(HttpHeaders.userAgentHeader, 'Mozilla/5.0 Qoout/1.0');
-        final response = await request.close();
+        final response = await request.close().timeout(const Duration(seconds: 30));
         if (response.statusCode < 200 || response.statusCode >= 300) {
           throw HttpException('Manifest download failed (${response.statusCode}).');
         }
         final responseBytes = BytesBuilder(copy: false);
-        await for (final chunk in response) {
+        await for (final chunk in response.timeout(const Duration(seconds: 30))) {
+          if (responseBytes.length + chunk.length > 8 * 1024 * 1024) {
+            throw const FormatException('Book manifest too large');
+          }
           responseBytes.add(chunk);
         }
         final bytes = responseBytes.takeBytes();
@@ -247,7 +250,7 @@ class BookStorageService {
       request.followRedirects = true;
       request.maxRedirects = 12;
       request.headers.set(HttpHeaders.userAgentHeader, 'Mozilla/5.0 Qoout/1.0');
-      final response = await request.close();
+      final response = await request.close().timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('Google Drive download failed (${response.statusCode}).');
       }
@@ -256,7 +259,7 @@ class BookStorageService {
       }
       final builder = BytesBuilder(copy: false);
       var received = 0;
-      await for (final chunk in response) {
+      await for (final chunk in response.timeout(const Duration(seconds: 30))) {
         received += chunk.length;
         if (received > maxBytes) {
           throw const FormatException('The metadata archive exceeded the allowed size.');
@@ -488,14 +491,14 @@ class BookStorageService {
       request.followRedirects = true;
       request.maxRedirects = 12;
       request.headers.set(HttpHeaders.userAgentHeader, 'Mozilla/5.0 Qoout/1.0');
-      final response = await request.close();
+      final response = await request.close().timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('Book download failed (${response.statusCode}).');
       }
       final total = response.contentLength;
       var received = 0;
       sink = destination.openWrite();
-      await for (final chunk in response) {
+      await for (final chunk in response.timeout(const Duration(seconds: 30))) {
         sink.add(chunk);
         received += chunk.length;
         onProgress(total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : null);

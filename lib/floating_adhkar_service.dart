@@ -1,7 +1,10 @@
-import 'dart:math';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+
+import 'reminder_schedule.dart';
 import 'timed_reminders.dart';
-import 'notification_policy.dart';
+import 'reminder_collision_policy.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -18,42 +21,67 @@ class FloatingAdhkarService {
   FloatingAdhkarService._();
 
   static const boolKey = 'notify_floating_adhkar_enabled';
+  static const spokenKey = 'notify_floating_adhkar_spoken';
   static const intervalKey = 'notify_floating_adhkar_interval_minutes';
   static const idsKey = 'notify_floating_adhkar_scheduled_ids';
-  static const _idBase = 170000;
-  static const _queueLimit = 12;
+  static const _idBase = 1090000;
+  static const _scheduleSchema = 4;
 
-  static const _adhkar = <({String ar, String en})>[
-    (ar: 'سبحان الله', en: 'Subhan Allah'),
-    (ar: 'الحمد لله', en: 'Alhamdulillah'),
-    (ar: 'الله أكبر', en: 'Allahu Akbar'),
-    (ar: 'لا إله إلا الله', en: 'La ilaha illa Allah'),
-    (ar: 'أستغفر الله', en: 'Astaghfirullah'),
-    (ar: 'سبحان الله وبحمده', en: 'Subhan Allah wa bihamdih'),
-    (ar: 'سبحان الله العظيم', en: 'Subhan Allah Al-Azeem'),
-    (ar: 'لا حول ولا قوة إلا بالله', en: 'La hawla wa la quwwata illa billah'),
+  static const _adhkar = <({String ar, String en, String sound})>[
+    (
+      ar: 'سبحان الله',
+      en: 'Subhan Allah',
+      sound: 'azkar_subhanallah',
+    ),
+    (
+      ar: 'الحمد لله',
+      en: 'Alhamdulillah',
+      sound: 'azkar_alhamdulillah',
+    ),
+    (
+      ar: 'الله أكبر',
+      en: 'Allahu Akbar',
+      sound: 'azkar_allahu_akbar',
+    ),
+    (
+      ar: 'لا إله إلا الله',
+      en: 'La ilaha illa Allah',
+      sound: 'azkar_tahlil',
+    ),
+    (
+      ar: 'أستغفر الله',
+      en: 'Astaghfirullah',
+      sound: 'azkar_istighfar',
+    ),
+    (
+      ar: 'سبحان الله وبحمده',
+      en: 'Subhan Allah wa bihamdih',
+      sound: 'azkar_tasbih_praise',
+    ),
+    (
+      ar: 'سبحان الله العظيم',
+      en: 'Subhan Allah Al-Azeem',
+      sound: 'azkar_tasbih_azeem',
+    ),
     (
       ar: 'اللهم صل وسلم على نبينا محمد',
       en: 'Allahumma salli wa sallim ala Nabiyyina Muhammad',
+      sound: 'azkar_salawat',
     ),
     (
       ar: 'رضيت بالله ربًا، وبالإسلام دينًا، وبمحمد ﷺ نبيًا',
       en: 'I am pleased with Allah as Lord, Islam as religion and Muhammad ﷺ as Prophet',
+      sound: 'azkar_raditu',
     ),
-    (ar: 'حسبي الله ونعم الوكيل', en: 'Hasbiyallahu wa ni’mal wakeel'),
-    (
-      ar: 'يا حي يا قيوم برحمتك أستغيث',
-      en: 'Ya Hayyu Ya Qayyum, by Your mercy I seek help',
-    ),
-    (ar: 'اللهم اغفر لي', en: 'Allahummaghfir li'),
-    (ar: 'رب اغفر لي وتب عليّ', en: 'Rabbi ighfir li wa tub alayya'),
     (
       ar: 'سبحان الله وبحمده، سبحان الله العظيم',
       en: 'Glory and praise be to Allah; Glory be to Allah the Great',
+      sound: 'azkar_tasbih_both',
     ),
     (
       ar: 'اللهم أعني على ذكرك وشكرك وحسن عبادتك',
       en: 'O Allah, help me remember You, thank You and worship You well',
+      sound: 'azkar_help_me_worship',
     ),
   ];
 
@@ -61,30 +89,31 @@ class FloatingAdhkarService {
   /// window and the app-wide notification window at the top of Notifications.
   /// The small cap is intentional: all Qoout reminders share Android's per-app
   /// AlarmManager allowance with prayer and adhan schedules.
-  static Future<void>
-  rescheduleIfNeeded() => DhikrNotifications.instance.serializeExternalSchedule(
-    () async {
-      final prefs = await QoootPrefs.instance();
-      final due = prefs.getInt('floating_refresh_due_ms') ?? 0;
-      // Explicit settings changes call reschedule(); this is only periodic work.
-      final timezone =
-          '${tz.local.name}:${DateTime.now().timeZoneOffset.inMinutes}';
-      if (due > DateTime.now().millisecondsSinceEpoch &&
-          prefs.getString('floating_refresh_timezone') == timezone)
-        return;
-      await _reschedule();
-    },
-  );
+  static Future<void> rescheduleIfNeeded() =>
+      DhikrNotifications.instance.serializeExternalSchedule(() async {
+        final prefs = await QoootPrefs.instance();
+        final due = prefs.getInt('floating_refresh_due_ms') ?? 0;
+        final schema = prefs.getInt('floating_schedule_schema_v2') ?? 0;
+        // Explicit settings changes call reschedule(); this is periodic only.
+        final timezone =
+            '${tz.local.name}:${DateTime.now().timeZoneOffset.inMinutes}';
+        if (schema == _scheduleSchema &&
+            due > DateTime.now().millisecondsSinceEpoch &&
+            prefs.getString('floating_refresh_timezone') == timezone) {
+          return;
+        }
+        await rebuildUnderLease();
+      });
 
   static Future<void> reschedule() =>
-      DhikrNotifications.instance.serializeExternalSchedule(_reschedule);
+      DhikrNotifications.instance.serializeExternalSchedule(rebuildUnderLease);
 
-  static Future<void> _reschedule() async {
+  static Future<void> rebuildUnderLease() async {
     await DhikrNotifications.instance.initialize();
     final prefs = await QoootPrefs.instance();
     await prefs.remove('floating_refresh_due_ms');
     final plugin = DhikrNotifications.instance.plugin;
-    final previousIds = (prefs.getStringList(idsKey) ?? const <String>[])
+    final previousIds = (Platform.isAndroid ? const <String>[] : prefs.getStringList(idsKey) ?? const <String>[])
         .map((value) => int.tryParse(value))
         .whereType<int>()
         .toSet();
@@ -102,74 +131,63 @@ class FloatingAdhkarService {
 
     if (!(prefs.getBool(boolKey) ?? false)) {
       await TimedReminders.replace('floating', []);
+      await _recordRefresh();
       return;
     }
 
-    final interval = (prefs.getInt(intervalKey) ?? 60).clamp(10, 1440).toInt();
+    // Keep the user's selected interval unchanged in settings; only Android's
+    // actual schedule runs one minute later (20 -> 21, 30 -> 31, etc.).
+    final chosenInterval = (prefs.getInt(intervalKey) ?? 60).clamp(20, 1440).toInt();
+    final interval = effectiveGeneralDhikrIntervalMinutes(chosenInterval);
     final sharedStart =
-        (prefs.getInt('notify_window_start_hour') ?? 6) * 60 +
-        (prefs.getInt('notify_window_start_minute') ?? 0);
+        (prefs.getInt('notify_window_start_hour') ?? prefs.getInt('notify_salawat_start_hour') ?? 7) * 60 +
+        (prefs.getInt('notify_window_start_minute') ?? prefs.getInt('notify_salawat_start_minute') ?? 0);
     final sharedEnd =
-        (prefs.getInt('notify_window_end_hour') ?? 23) * 60 +
-        (prefs.getInt('notify_window_end_minute') ?? 0);
+        (prefs.getInt('notify_window_end_hour') ?? prefs.getInt('notify_salawat_end_hour') ?? 21) * 60 +
+        (prefs.getInt('notify_window_end_minute') ?? prefs.getInt('notify_salawat_end_minute') ?? 0);
 
-    final now = tz.TZDateTime.now(tz.local);
-    final events = <({int id, tz.TZDateTime when, int dhikrIndex})>[];
-    final random = Random();
-    var previousIndex = prefs.getInt('notify_floating_adhkar_last_index') ?? -1;
-
-    // Floating adhkar use the exact same daily window configured at the
-    // top of the Notifications page; there is no second start/end setting.
     if (sharedStart == sharedEnd) {
+      // Preserve the existing zero-length general-adhkar window.
       await TimedReminders.replace('floating', []);
+      await _recordRefresh();
       return;
     }
-    final crossesMidnight = sharedEnd < sharedStart;
-    final firstDayOffset = crossesMidnight ? -1 : 0;
-    final localToday = tz.TZDateTime(tz.local, now.year, now.month, now.day);
-    for (
-      var day = firstDayOffset;
-      day < 300 && events.length < _queueLimit;
-      day++
-    ) {
-      final date = reminderCivilDay(localToday, day, hour: 0, minute: 0);
-      final windowStart = reminderCivilDay(
-        date,
-        0,
-        hour: sharedStart ~/ 60,
-        minute: sharedStart % 60,
-      );
-      final windowEnd = reminderCivilDay(
-        date,
-        crossesMidnight ? 1 : 0,
-        hour: sharedEnd ~/ 60,
-        minute: sharedEnd % 60,
-      );
-
-      for (
-        var when = windowStart;
-        when.isBefore(windowEnd) && events.length < _queueLimit;
-        when = when.add(Duration(minutes: interval))
-      ) {
-        if (!when.isAfter(now)) continue;
-
-        var index = random.nextInt(_adhkar.length);
-        if (index == previousIndex) index = (index + 1) % _adhkar.length;
-        events.add((
-          id: _idBase + events.length,
-          when: when,
-          dhikrIndex: index,
-        ));
-        previousIndex = index;
+    final now = tz.TZDateTime.now(tz.local);
+    // Shared native prayer-quiet windows also apply to floating adhkar.
+    final quiet = <(int, int)>[];
+    try {
+      final stored = jsonDecode(prefs.getString('notify_prayer_quiet_windows_v1') ?? '[]') as List<dynamic>;
+      for (final item in stored) {
+        if (item is List && item.length == 2 && item[0] is num && item[1] is num) {
+          quiet.add(((item[0] as num).toInt(), (item[1] as num).toInt()));
+        }
       }
+    } catch (_) { /* No location data yet: do not guess prayer times. */ }
+    final events = <({int id, tz.TZDateTime when, int dhikrIndex})>[];
+    final horizon = now.add(Duration(days: Platform.isAndroid ? 14 : 1));
+    final dailyOrder = <int, List<int>>{};
+    for (final occurrence in buildReminderOccurrences(
+      now: Platform.isAndroid ? now.subtract(const Duration(minutes: 20)) : now, until: horizon, firstMinute: sharedStart, intervalMinutes: interval,
+      windowStartMinute: sharedStart, windowEndMinute: sharedEnd,
+      budget: 1200, includeWindowEnd: false,
+    )) {
+      final when = occurrence.when;
+      final at = when.millisecondsSinceEpoch;
+      if (quiet.any((window) => at >= window.$1 && at < window.$2)) continue;
+      final id = reminderMinuteId(_idBase, when);
+      final elapsed = (when.hour * 60 + when.minute - sharedStart) % 1440;
+      final day = DateTime.utc(when.year, when.month, when.day).millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
+      final order = dailyOrder.putIfAbsent(day, () =>
+          List<int>.generate(_adhkar.length, (i) => i)..shuffle(Random(day)));
+      final index = order[(elapsed ~/ interval) % order.length];
+      events.add((id: id, when: when, dhikrIndex: index));
     }
 
     final plannedIds = events
         .map((event) => event.id.toString())
         .toList(growable: false);
-    // Persist ownership before scheduling, so a partial process interruption
-    // can still clean up every ID on the next app start.
-    await prefs.setStringList(idsKey, plannedIds);
+    // The Android journal owns native IDs; the plugin needs its own list elsewhere.
+    if (!Platform.isAndroid) await prefs.setStringList(idsKey, plannedIds);
     if (Platform.isAndroid) {
       await TimedReminders.replace('floating', [
         for (final event in events)
@@ -182,13 +200,15 @@ class FloatingAdhkarService {
             body: isEnglish
                 ? _adhkar[event.dhikrIndex].en
                 : _adhkar[event.dhikrIndex].ar,
+            soundAsset: _adhkar[event.dhikrIndex].sound,
             channelId: 'qoout_floating_adhkar_v3',
             channelName: 'الأذكار العائمة في قُوت',
-            maxDelay: Duration(minutes: interval.clamp(1, 10)),
+            // Doze can hold an alarm for ~9 minutes; 10 minutes silently dropped late
+            // reminders. Allow up to two intervals (5-20 minutes) before expiry.
+            maxDelay: Duration(minutes: (interval * 2).clamp(5, 20)),
           ),
       ]);
-      await prefs.setInt('notify_floating_adhkar_last_index', previousIndex);
-      await _recordRefresh(events.isEmpty ? null : events.last.when);
+      await _recordRefresh();
       return;
     }
     final scheduledIds = <String>[];
@@ -214,7 +234,7 @@ class FloatingAdhkarService {
               channelDescription: isEnglish
                   ? 'High-importance, readable short remembrance notifications.'
                   : 'إشعارات أذكار قصيرة واضحة وبارزة من قُوت.',
-              timeoutAfter: 20 * 60 * 1000,
+              timeoutAfter: 5 * 60 * 1000,
               importance: Importance.max,
               priority: Priority.max,
               category: AndroidNotificationCategory.reminder,
@@ -250,18 +270,16 @@ class FloatingAdhkarService {
     }
 
     await prefs.setStringList(idsKey, scheduledIds);
-    await prefs.setInt('notify_floating_adhkar_last_index', previousIndex);
     if (scheduledIds.length == events.length) {
-      await _recordRefresh(events.isEmpty ? null : events.last.when);
+      await _recordRefresh();
     }
   }
 
-  static Future<void> _recordRefresh(DateTime? last) async {
+  static Future<void> _recordRefresh() async {
     final prefs = await QoootPrefs.instance();
-    final due =
-        last?.subtract(const Duration(hours: 1)) ??
-        DateTime.now().add(const Duration(hours: 6));
+    final due = DateTime.now().add(Duration(hours: Platform.isAndroid ? 48 : 12));
     await prefs.setInt('floating_refresh_due_ms', due.millisecondsSinceEpoch);
+    await prefs.setInt('floating_schedule_schema_v2', _scheduleSchema);
     await prefs.setString(
       'floating_refresh_timezone',
       '${tz.local.name}:${DateTime.now().timeZoneOffset.inMinutes}',

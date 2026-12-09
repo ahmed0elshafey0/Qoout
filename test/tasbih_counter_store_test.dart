@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../lib/data/tasabih.dart';
-import '../lib/tasbih_counter_store.dart';
+import 'package:qoout/data/tasabih.dart';
+import 'package:qoout/tasbih_counter_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

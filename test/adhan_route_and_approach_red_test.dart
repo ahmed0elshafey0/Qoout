@@ -3,20 +3,19 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('continuous adhan output selection persists and reaches native player', () {
+  test('continuous adhan uses alarm volume and observes the ringer mode', () {
     final screen = File('lib/azan_settings_page.dart').readAsStringSync();
     final bridge = File('android/app/src/main/kotlin/com/example/dhikr_app/AdhanNotificationController.kt')
         .readAsStringSync();
     final player = File('android/app/src/main/kotlin/com/example/dhikr_app/AdhanPlaybackService.kt')
         .readAsStringSync();
-    expect(screen.contains("'qoout_continuous_adhan_audio_route'"), isTrue);
-    expect(screen.contains("ValueKey('adhan_output_media')"), isTrue);
-    expect(screen.contains("ValueKey('adhan_output_alarm')"), isTrue);
-    expect(bridge.contains('flutter.qoout_continuous_adhan_audio_route'), isTrue);
-    expect(bridge.contains('audioRoute = audioRoute'), isTrue);
-    expect(player.contains('AudioAttributes.USAGE_ALARM'), isTrue);
-    expect(player.contains('AudioAttributes.USAGE_MEDIA'), isTrue);
-    expect(player.contains('AudioManager.STREAM_ALARM'), isTrue);
+    expect(screen, contains("String _delivery = 'notification'"));
+    expect(screen, isNot(contains('adhan_output_media')));
+    expect(bridge, contains('AudioManager.STREAM_NOTIFICATION else AudioManager.STREAM_ALARM'));
+    expect(bridge, contains('audio.ringerMode != AudioManager.RINGER_MODE_NORMAL'));
+    expect(player, contains('AudioAttributes.USAGE_ALARM'));
+    expect(player, isNot(contains('AudioAttributes.USAGE_MEDIA')));
+    expect(player, contains('audio.ringerMode != AudioManager.RINGER_MODE_NORMAL'));
   });
 
   test('approach notification uses red ticking Chronometer in both variants', () {

@@ -41,28 +41,18 @@ class MainActivity : AudioServiceActivity() {
         private const val PROFILE_PICK_REQUEST = 9281
     }
 
+    private var contentTransfer: ContentTransferBridge? = null
+    private var pendingMushafPick: MethodChannel.Result? = null
     private var pendingProfilePickResult: MethodChannel.Result? = null
 
 
-    private fun savedCyanSplash(): Boolean {
-        val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-        return prefs.getBoolean("flutter.dark_mode", false) &&
-            prefs.getString("flutter.qoout_dark_accent", "green") == "cyan"
-    }
-
-    private fun persistSplashTheme(cyan: Boolean) {
-        if (Build.VERSION.SDK_INT >= 31) {
-            // Android remembers this stable theme name for the next cold launch.
-            splashScreen.setSplashScreenTheme(if (cyan) R.style.QooutSplashCyan else R.style.QooutSplashGreen)
-        }
-    }
-
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        val cyan = savedCyanSplash()
-        setTheme(if (cyan) R.style.QooutSplashCyan else R.style.QooutSplashGreen)
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(getDrawable(if (cyan) R.drawable.qoout_launch_cyan else R.drawable.qoout_launch_green))
-        persistSplashTheme(cyan)
+        QooutSplash.install(this)
+        runCatching { QooutLocalAudio.schedule(this) }.onFailure {
+            android.util.Log.w("QooutAudio", "Could not schedule audio download", it)
+        }
+        QooutLauncherIcon.restoreGreen(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -70,6 +60,7 @@ class MainActivity : AudioServiceActivity() {
         setIntent(intent)
     }
 
+    private val autostartSettings by lazy { AutostartSettings(this) }
     private val scheduleBridge by lazy { ScheduleBridge(applicationContext) }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -83,7 +74,20 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler { call, result ->
                 if (call.method != "updateSplashTheme") result.notImplemented()
                 else try {
-                    persistSplashTheme(call.argument<Boolean>("cyan") == true)
+                    QooutSplash.saveColors(
+                        this,
+                        requireNotNull(call.argument<Number>("lightColor")).toInt(),
+                        requireNotNull(call.argument<Number>("darkColor")).toInt(),
+                        call.argument<Boolean>("dark") == true,
+                        call.argument<Boolean>("initial") == true,
+                        call.argument<Boolean>("followSystem") ?: true,
+                    )
+                    call.argument<Number>("widgetAccent")?.toInt()?.let { accent ->
+                        val hadithBadgeBackground = requireNotNull(
+                            call.argument<Number>("hadithBadgeBackground")
+                        ).toInt()
+                        QooutWidgetStore.updateAppearance(this, accent, hadithBadgeBackground)
+                    }
                     result.success(null)
                 } catch (error: Exception) { result.error("SPLASH_THEME", error.message, null) }
             }
@@ -95,7 +99,11 @@ class MainActivity : AudioServiceActivity() {
                 notifications.createNotificationChannel(channel)
             }
         }
-        QuranAudioDownloads(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        val recordings = QuranAudioDownloads(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        val transfer = ContentTransferBridge(this, recordings)
+        contentTransfer = transfer
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.qoout/content_transfer")
+            .setMethodCallHandler { call, result -> transfer.handle(call, result) }
         // Daily update discovery runs in its own native receiver; it does not touch Adhan scheduling.
         QooutDailyUpdateScheduler.scheduleNext(this)
         val adhanChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ADHAN_CHANNEL)
@@ -106,27 +114,11 @@ class MainActivity : AudioServiceActivity() {
             runOnUiThread { adhanChannel.invokeMethod("previewFailed", message) }
         }
         adhanChannel.setMethodCallHandler { call, result ->
+                if (scheduleBridge.handle(call, result)) return@setMethodCallHandler
                 try {
                     when (call.method) {
-                        "scheduleAdhanAlarms" -> {
-                            val rawAlarms = call.argument<List<Map<String, Any?>>>("alarms") ?: emptyList()
-                            val count = AdhanAlarmScheduler.replaceSchedules(this, rawAlarms)
-                            result.success(count)
-                        }
-                        "cancelAdhanAlarms" -> {
-                            AdhanAlarmScheduler.cancelStored(this)
-                            result.success(null)
-                        }
-                        "updateAdhanAlarms" -> {
-                            val rawAlarms = call.argument<List<Map<String, Any?>>>("alarms") ?: emptyList()
-                            val replaceIds = call.argument<List<Int>>("replaceIds") ?: emptyList()
-                            val count = AdhanAlarmScheduler.updateSchedules(this, rawAlarms, replaceIds)
-                            result.success(count)
-                        }
                         "getAvailableAdhanVoices" -> {
-                            // These are static R.raw references, so release builds cannot
-                            // silently omit the MP3 files from the APK resource table.
-                            result.success(AdhanRawResources.voiceResourceIds.keys.toList() + CustomAdhanStore.list(this).map { it.getValue("key") })
+                            result.success(AdhanRawResources.voices.toList() + CustomAdhanStore.list(this).map { it.getValue("key") })
                         }
                         "previewAdhan" -> {
                             val voice = call.argument<String>("voice")
@@ -260,32 +252,23 @@ class MainActivity : AudioServiceActivity() {
                                 val total = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                                 val reasonIndex = it.getColumnIndex(DownloadManager.COLUMN_REASON)
                                 val reason = if (reasonIndex >= 0 && !it.isNull(reasonIndex)) it.getInt(reasonIndex) else 0
-                                var filePath: String? = null
                                 if (status == "SUCCESSFUL") {
-                                    if (!durableFile.parentFile!!.exists()) durableFile.parentFile!!.mkdirs()
-                                    // Use DownloadManager.openDownloadedFile instead of parsing COLUMN_LOCAL_URI.
-                                    // Depending on Android version/OEM, LOCAL_URI can be a content URI,
-                                    // not a filesystem path. The descriptor API is the supported way to read it.
-                                    try {
-                                        manager.openDownloadedFile(downloadId).use { descriptor ->
-                                            FileInputStream(descriptor.fileDescriptor).use { input ->
-                                                FileOutputStream(durableFile).use { output -> input.copyTo(output) }
-                                            }
+                                    Thread {
+                                        try {
+                                            val file = UpdateDownloadCompletedReceiver.persistApk(manager, downloadId, durableFile)
+                                            runOnUiThread { result.success(mapOf("status" to status, "bytesDownloaded" to downloaded,
+                                                "totalBytes" to total, "reason" to reason, "filePath" to file.absolutePath)) }
+                                        } catch (error: Exception) {
+                                            runOnUiThread { result.error("UPDATE_COPY", error.message, null) }
                                         }
-                                    } catch (copyError: Exception) {
-                                        durableFile.delete()
-                                        android.util.Log.e("QooutUpdater", "Could not persist the completed APK", copyError)
-                                    }
-                                    if (durableFile.isFile && durableFile.length() >= 4L) {
-                                        filePath = durableFile.absolutePath
-                                    }
+                                    }.start()
+                                    return@use
                                 }
                                 result.success(mapOf(
-                                    "status" to if (status == "SUCCESSFUL" && filePath == null) "FAILED" else status,
+                                    "status" to status,
                                     "bytesDownloaded" to downloaded,
                                     "totalBytes" to total,
                                     "reason" to reason,
-                                    "filePath" to filePath,
                                 ))
                             }
                         }
@@ -370,7 +353,7 @@ class MainActivity : AudioServiceActivity() {
         hapticsChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "pulse" -> {
-                    val event = call.argument<String>("event") ?: "test"
+                    val event = call.argument<String>("event").orEmpty()
                     runOnUiThread {
                         try {
                             result.success(performQooutHaptic(event))
@@ -379,21 +362,6 @@ class MainActivity : AudioServiceActivity() {
                             result.success(false)
                         }
                     }
-                }
-                "status" -> {
-                    val vibrators = getQooutVibrators()
-                    val vibrationPermission = checkSelfPermission(android.Manifest.permission.VIBRATE) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED
-                    result.success(mapOf(
-                        "hasVibrator" to vibrators.any { try { it.hasVibrator() } catch (_: Exception) { false } },
-                        "vibratorCount" to vibrators.size,
-                        "hasAmplitudeControl" to vibrators.any { try { it.hasAmplitudeControl() } catch (_: Exception) { false } },
-                        "sdkInt" to Build.VERSION.SDK_INT,
-                        "manufacturer" to Build.MANUFACTURER,
-                        "model" to Build.MODEL,
-                        "vibratePermission" to vibrationPermission,
-                        "permissionDeclared" to vibrationPermission,
-                    ))
                 }
                 else -> result.notImplemented()
             }
@@ -404,6 +372,15 @@ class MainActivity : AudioServiceActivity() {
             if (call.method != "getDeviceInfo" && scheduleBridge.handle(call, result)) return@setMethodCallHandler
             try {
                 when (call.method) {
+                    "getAudioPackStatus" -> result.success(QooutLocalAudio.status(this))
+                    "requestAudioPack" -> {
+                        check(QooutLocalAudio.schedule(this, manual = true)) { "Could not schedule audio download" }
+                        result.success(null)
+                    }
+                    "getRecordedSoundPath" -> {
+                        val key = requireNotNull(call.argument<String>("sound"))
+                        result.success(ReminderSoundService.savedSound(this, key)?.absolutePath)
+                    }
                     "getNotificationSoundUri" -> {
                         result.success(android.media.RingtoneManager.getActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_NOTIFICATION)?.toString())
                     }
@@ -419,17 +396,7 @@ class MainActivity : AudioServiceActivity() {
                             "timezoneId" to java.util.TimeZone.getDefault().id,
                         ))
                     }
-                    "replaceDhikrReminders" -> {
-                        val group = call.argument<String>("group")
-                            ?: throw IllegalArgumentException("Missing reminder group")
-                        val events = call.argument<List<Map<String, Any?>>>("events") ?: emptyList()
-                        result.success(DhikrReminderScheduler.replaceGroup(this, group, events))
-                    }
-                    "cancelDhikrReminders" -> {
-                        DhikrReminderScheduler.cancelAll(this)
-                        result.success(null)
-                    }
-                    "getBackgroundStatus" -> {
+                    "getBackgroundStatus", "getSettingsPermissionStatus" -> {
                         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
                         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -446,14 +413,54 @@ class MainActivity : AudioServiceActivity() {
                         val backgroundRestricted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             activityManager.isBackgroundRestricted
                         } else false
-                        result.success(mapOf(
+                        if (call.method == "getSettingsPermissionStatus") {
+                            result.success(mapOf(
+                                "notificationsEnabled" to notificationsEnabled,
+                                "exactAlarmsAllowed" to exactAlarmsAllowed,
+                                "batteryOptimizationExempt" to batteryOptimizationExempt,
+                                "backgroundRestricted" to backgroundRestricted,
+                                "adhanSoundIssues" to AdhanNotificationController.notificationSoundIssues(this),
+                            ))
+                            return@setMethodCallHandler
+                        }
+                        val scheduler = getSystemService(Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
+                        val jobs = scheduler.allPendingJobs.filter { it.id in 731220..731222 }
+                        val reasons = if (Build.VERSION.SDK_INT >= 36) jobs.associate {
+                            it.id.toString() to runCatching { scheduler.getPendingJobReasons(it.id).map { code ->
+                                ScheduleRefreshService.reasonName(android.app.job.JobScheduler::class.java, "PENDING_JOB_REASON_", code)
+                            } }.getOrDefault(emptyList())
+                        } else emptyMap()
+                        result.success(AlarmHealth.snapshot(this) + mapOf(
                             "notificationsEnabled" to notificationsEnabled,
                             "exactAlarmsAllowed" to exactAlarmsAllowed,
                             "batteryOptimizationExempt" to batteryOptimizationExempt,
                             "backgroundRestricted" to backgroundRestricted,
-                            "manufacturer" to Build.MANUFACTURER
+                            "manufacturer" to Build.MANUFACTURER,
+                            "autostartSettingsAvailable" to autostartSettings.isAvailable(),
+                            "deviceIdleMode" to (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) powerManager.isDeviceIdleMode else false),
+                            "powerSaveMode" to powerManager.isPowerSaveMode,
+                            "osVersion" to "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                            "pendingRefreshJobs" to jobs.count { it.service.className == ScheduleRefreshService::class.java.name },
+                            "androidPendingJobReasonsById" to reasons,
                         ))
                     }
+                    "requestIgnoreBatteryOptimization" -> {
+                        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                            !powerManager.isIgnoringBatteryOptimizations(packageName)) {
+                            try {
+                                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                })
+                            } catch (_: Exception) {
+                                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        }
+                        result.success(null)
+                    }
+                    "openAutostartSettings" -> result.success(autostartSettings.open())
                     "openAppBatterySettings" -> {
                         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                             data = Uri.parse("package:$packageName")
@@ -484,6 +491,16 @@ class MainActivity : AudioServiceActivity() {
                                 data = Uri.parse("package:$packageName")
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             })
+                        }
+                        result.success(null)
+                    }
+                    "openAdhanChannelSettings" -> {
+                        val channelId = requireNotNull(call.argument<String>("channelId"))
+                        require(channelId.startsWith("qoout_adhan_long_v5_") || channelId.startsWith("qoout_adhan_long_v6_"))
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID, channelId))
                         }
                         result.success(null)
                     }
@@ -601,36 +618,25 @@ class MainActivity : AudioServiceActivity() {
         homeWidgetChannel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
-                    "updateDashboard", "updateDailyHadith", "updatePrayerTimes" -> {
+                    "refreshPrayerTimes" -> {
+                        QooutPrayerTimesWidgetProvider.refresh(this)
+                        result.success(null)
+                    }
+                    "refreshNumberFormatting" -> {
+                        QooutPrayerTimesWidgetProvider.refresh(this)
+                        QooutNextPrayerWidgetProvider.refresh(this)
+                        QooutDateWidgetProvider.refresh(this)
+                        QooutWidgetStore.refreshAll(this)
+                        result.success(null)
+                    }
+                    "updateDailyHadith" -> {
                         val values = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
-                        // Flutter uses API-friendly camelCase argument names, while the
-                        // native RemoteViews read stable, namespaced SharedPreferences keys.
-                        // Translate explicitly; storing the raw names left every widget blank.
-                        val keyMap = when (call.method) {
-                            "updateDashboard" -> mapOf(
-                                "date" to "dashboard_date",
-                                "hijriDate" to "dashboard_hijri",
-                                "dailyQuote" to "dashboard_quote",
-                                "quoteSource" to "dashboard_quote_source",
-                                "dhikrCount" to "dashboard_dhikr_count",
-                                "nextPrayer" to "dashboard_next_prayer",
-                            )
-                            "updateDailyHadith" -> mapOf(
-                                "text" to "hadith_text",
-                                "explanation" to "hadith_explanation",
-                                "reference" to "hadith_reference",
-                                "grade" to "hadith_grade",
-                            )
-                            else -> mapOf(
-                                "date" to "prayer_date",
-                                "fajr" to "prayer_fajr",
-                                "dhuhr" to "prayer_dhuhr",
-                                "asr" to "prayer_asr",
-                                "maghrib" to "prayer_maghrib",
-                                "isha" to "prayer_isha",
-                                "nextPrayer" to "prayer_next",
-                            )
-                        }
+                        val keyMap = mapOf(
+                            "text" to "hadith_text",
+                            "explanation" to "hadith_explanation",
+                            "reference" to "hadith_reference",
+                            "grade" to "hadith_grade",
+                        )
                         val safeValues = values.entries.mapNotNull { entry ->
                             val inputKey = entry.key.toString()
                             keyMap[inputKey]?.let { it to entry.value }
@@ -649,6 +655,23 @@ class MainActivity : AudioServiceActivity() {
             }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.qoout/mushaf_import")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "pickApk") result.notImplemented()
+                else if (pendingMushafPick != null) result.error("BUSY", "Picker already open", null)
+                else {
+                    pendingMushafPick = result
+                    try {
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "*/*"
+                        }, 9282)
+                    } catch (error: Exception) {
+                        pendingMushafPick = null
+                        result.error("PICK", error.message, null)
+                    }
+                }
+            }
         val profileChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PROFILE_CHANNEL)
         profileChannel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -678,6 +701,31 @@ class MainActivity : AudioServiceActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (CustomAdhanStore.receive(this, requestCode, resultCode, data)) return
         super.onActivityResult(requestCode, resultCode, data)
+        if (contentTransfer?.receive(requestCode, resultCode, data) == true) return
+        if (requestCode == 9282) {
+            val callback = pendingMushafPick ?: return
+            pendingMushafPick = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                callback.success(null)
+                return
+            }
+            Thread {
+                var temp: File? = null
+                try {
+                    val file = File.createTempFile("mushaf-import-", ".apk", cacheDir)
+                    temp = file
+                    requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+                        file.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    runOnUiThread { callback.success(file.absolutePath) }
+                } catch (error: Exception) {
+                    temp?.delete()
+                    runOnUiThread { callback.error("COPY", error.message, null) }
+                }
+            }.start()
+            return
+        }
         if (requestCode != PROFILE_PICK_REQUEST) return
         val callback = pendingProfilePickResult
         pendingProfilePickResult = null
@@ -761,11 +809,12 @@ class MainActivity : AudioServiceActivity() {
 
     /**
      * Uses Android's ordinary vibrator service (not touch-haptics feedback).
-     * The test pattern is intentionally long and unmistakable: two strong pulses.
      * On devices exposing multiple vibrator IDs, each available vibrator is tried.
      */
     @Suppress("DEPRECATION")
     private fun performQooutHaptic(event: String): Boolean {
+        if (event != "dhikrCompleted" && event != "qiblaAligned") return false
+
         val vibrators = getQooutVibrators().filter {
             try { it.hasVibrator() } catch (_: Exception) { false }
         }
@@ -774,19 +823,9 @@ class MainActivity : AudioServiceActivity() {
             return false
         }
 
-        val effect = when (event) {
-            "test" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                VibrationEffect.createWaveform(
-                    longArrayOf(0L, 500L, 160L, 500L),
-                    intArrayOf(0, 255, 0, 255),
-                    -1,
-                )
-            } else null
-            "dhikrCompleted", "qiblaAligned" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                VibrationEffect.createOneShot(65L, 255)
-            } else null
-            else -> return false
-        }
+        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            VibrationEffect.createOneShot(65L, 255)
+        } else null
 
         var succeeded = false
         vibrators.forEachIndexed { index, vibrator ->
@@ -795,7 +834,7 @@ class MainActivity : AudioServiceActivity() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && effect != null) {
                     vibrator.vibrate(effect)
                 } else {
-                    vibrator.vibrate(if (event == "test") 500L else 65L)
+                    vibrator.vibrate(65L)
                 }
                 succeeded = true
                 android.util.Log.i("QooutHaptics", "Vibration request accepted: event=$event vibratorIndex=$index")

@@ -2,7 +2,10 @@ import 'app_palette.dart';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/material.dart' hide Text;
+import 'qoout_numerals.dart';
+import 'qoout_svg_icons.dart';
 import 'package:flutter/services.dart';
 
 import 'app_localizations.dart';
@@ -251,7 +254,7 @@ class _HadithLibraryPageState extends State<HadithLibraryPage> {
           ? Center(child: CircularProgressIndicator(color: _green))
           : _error != null
               ? _LibraryMessage(
-                  icon: Icons.error_outline_rounded,
+                  icon: Icon(Icons.error_outline_rounded, size: 45, color: appPalette.icon),
                   title: tr('تعذّر تحميل فهرس الكتب'),
                   message: _error!,
                   actionLabel: tr('إعادة المحاولة'),
@@ -278,7 +281,7 @@ class _HadithLibraryPageState extends State<HadithLibraryPage> {
                     const SizedBox(height: 10),
                     if (_installedIds.isEmpty)
                       _LibraryMessage(
-                        icon: Icons.menu_book_rounded,
+                        icon: QooutIslamIcon('books-stack', size: 45, color: appPalette.icon),
                         title: tr('لا توجد كتب محمّلة'),
                         message: tr('لا توجد كتب محمّلة حاليًا. حمّل كتبًا أولًا لتبدأ القراءة.'),
                         actionLabel: tr('تحميل الكتب'),

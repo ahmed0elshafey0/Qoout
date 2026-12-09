@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
+import '../qoout_svg_icons.dart';
 import 'package:qcf_quran/qcf_quran.dart';
 import '../app_localizations.dart';
 import '../notification_service.dart';
+import 'hizb_markers.dart';
 import 'khatma_store.dart';
 import 'reader_palette.dart';
 
@@ -15,7 +18,6 @@ class QuranReaderDrawer extends StatefulWidget {
     required this.palette,
     required this.currentPage,
     required this.isOpen,
-    required this.juzStarts,
     required this.bookmarks,
     required this.favorites,
     required this.onClose,
@@ -29,7 +31,6 @@ class QuranReaderDrawer extends StatefulWidget {
   final QuranReaderPalette palette;
   final ValueListenable<int> currentPage;
   final ValueListenable<bool> isOpen;
-  final List<(int, int)> juzStarts;
   final Map<String, QuranVersePosition> bookmarks;
   final List<QuranVersePosition> favorites;
   final VoidCallback onClose, onChoosePage;
@@ -44,7 +45,11 @@ class QuranReaderDrawer extends StatefulWidget {
 
 class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
   late int _tab = widget.initialTab;
-  bool _juz = false, _editBookmarks = false, _creating = false, _busy = false;
+  late final _pages = PageController(initialPage: _tab, keepPage: false);
+  bool _showHizbs = false,
+      _editBookmarks = false,
+      _creating = false,
+      _busy = false;
   bool _khatmaReady = false;
   Object? _loadError;
   final _days = TextEditingController(text: '30');
@@ -75,11 +80,12 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
   Future<void> _loadKhatma() async {
     try {
       await _store.load();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _khatmaReady = true;
           _loadError = null;
         });
+      }
     } catch (error) {
       if (mounted) setState(() => _loadError = error);
     }
@@ -90,13 +96,23 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
     widget.isOpen.removeListener(_refreshWhenOpen);
     _store.removeListener(_changed);
     _days.dispose();
+    _pages.dispose();
     super.dispose();
   }
 
   @override
   void didUpdateWidget(covariant QuranReaderDrawer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialTab != widget.initialTab) _tab = widget.initialTab;
+    if (oldWidget.initialTab != widget.initialTab && _tab != widget.initialTab) {
+      _tab = widget.initialTab;
+      if (_pages.hasClients) _pages.jumpToPage(_tab);
+    }
+  }
+
+  void _selectPage(int tab) {
+    if (_tab == tab) return;
+    setState(() => _tab = tab);
+    widget.onTabChanged(tab);
   }
 
   String _name(int surah) =>
@@ -125,6 +141,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
 
   @override
   Widget build(BuildContext context) {
+    final contentDirection = Directionality.of(context);
     final titles = [
       tr('الفهرس', 'Index'),
       tr('الختمة', 'Khatma'),
@@ -149,7 +166,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
       ),
       child: Drawer(
         width: (MediaQuery.sizeOf(context).width * .92)
-            .clamp(280.0, 460.0)
+            .clamp(0.0, 460.0)
             .toDouble(),
         backgroundColor: p.background,
         surfaceTintColor: Colors.transparent,
@@ -176,12 +193,26 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
                 ),
               ),
               Expanded(
-                child: switch (_tab) {
-                  0 => _index(),
-                  1 => _khatma(),
-                  2 => _bookmarks(),
-                  _ => _favorites(),
-                },
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: PageView.builder(
+                    controller: _pages,
+                    itemCount: titles.length,
+                    onPageChanged: _selectPage,
+                    itemBuilder: (context, tab) => Directionality(
+                      textDirection: contentDirection,
+                      child: KeyedSubtree(
+                        key: PageStorageKey('quran_drawer_tab_$tab'),
+                        child: switch (tab) {
+                          0 => _index(),
+                          1 => _khatma(),
+                          2 => _bookmarks(),
+                          _ => _favorites(),
+                        },
+                      ),
+                    ),
+                  ),
+                ),
               ),
               Directionality(
                 textDirection: TextDirection.rtl,
@@ -196,8 +227,8 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
                   selectedFontSize: 11,
                   unselectedFontSize: 11,
                   onTap: (tab) {
-                    setState(() => _tab = tab);
-                    widget.onTabChanged(tab);
+                    if (_pages.hasClients) _pages.jumpToPage(tab);
+                    _selectPage(tab);
                   },
                   items: [
                     BottomNavigationBarItem(
@@ -233,10 +264,11 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
     final active = (getPageData(widget.currentPage.value).first['surah'] as num)
         .toInt();
     final rows = <Widget>[];
-    for (var juz = 1; juz <= 30; juz++) {
-      final start = widget.juzStarts[juz - 1];
-      final page = getPageNumber(start.$1, start.$2);
-      if (_juz) {
+    if (_showHizbs) {
+      for (var index = 0; index < quranHizbStarts.length; index++) {
+        final hizb = index + 1;
+        final (surah, ayah) = quranHizbStarts[index];
+        final page = getPageNumber(surah, ayah);
         rows.add(
           ListTile(
             contentPadding: const EdgeInsets.symmetric(
@@ -246,54 +278,46 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
             leading: CircleAvatar(
               backgroundColor: p.toolbar,
               foregroundColor: p.text,
-              child: Text('$juz', style: const TextStyle()),
+              child: Text('$hizb'),
             ),
-            title: Text(tr('الجزء $juz', 'Juz $juz'), style: _style(18)),
+            title: Text(tr('الحزب $hizb', 'Hizb $hizb'), style: _style(18)),
             subtitle: Text(
-              '${_name(start.$1)} · ${tr('الآية', 'Ayah')} ${start.$2} · ${tr('الصفحة', 'Page')} $page',
+              '${_name(surah)} · ${tr('الآية', 'Ayah')} $ayah · ${tr('الصفحة', 'Page')} $page',
               style: _style(11, muted: true),
             ),
             onTap: () => widget.onJump(page),
           ),
         );
-      } else {
+      }
+    } else {
+      for (var surah = 1; surah <= 114; surah++) {
+        final firstPage = getPageNumber(surah, 1);
+        final selected = active == surah;
         rows.add(
-          InkWell(
-            onTap: () => widget.onJump(page),
-            child: _section(tr('الجزء $juz', 'Juz $juz')),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 10,
+            ),
+            leading: CircleAvatar(
+              radius: 17,
+              backgroundColor: selected ? p.accent : p.toolbar,
+              foregroundColor: selected
+                  ? (p.dark ? Colors.black : Colors.white)
+                  : p.text,
+              child: Text('$surah', style: const TextStyle(fontSize: 13)),
+            ),
+            title: Text(_name(surah), style: _style(18)),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Text(
+                '${tr('الصفحة', 'Page')} $firstPage · ${getVerseCount(surah)} ${tr('آية', 'verses')}',
+                style: _style(11, muted: true),
+              ),
+            ),
+            onTap: () => widget.onJump(firstPage),
           ),
         );
-        for (var surah = 1; surah <= 114; surah++) {
-          if (getJuzNumber(surah, 1) != juz) continue;
-          final n = surah;
-          final firstPage = getPageNumber(n, 1);
-          final selected = active == n;
-          rows.add(
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 10,
-              ),
-              leading: CircleAvatar(
-                radius: 17,
-                backgroundColor: selected ? p.accent : p.toolbar,
-                foregroundColor: selected
-                    ? (p.dark ? Colors.black : Colors.white)
-                    : p.text,
-                child: Text('$n', style: TextStyle(fontSize: 13)),
-              ),
-              title: Text(_name(n), style: _style(18)),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 7),
-                child: Text(
-                  '${tr('الصفحة', 'Page')} $firstPage · ${getVerseCount(n)} ${tr('آية', 'verses')}',
-                  style: _style(11, muted: true),
-                ),
-              ),
-              onTap: () => widget.onJump(firstPage),
-            ),
-          );
-        }
       }
     }
     return Column(
@@ -301,17 +325,19 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
           child: SizedBox(
-            width: MediaQuery.sizeOf(context).width * .52,
+            width: (MediaQuery.sizeOf(context).width * .70)
+                .clamp(0.0, 260.0)
+                .toDouble(),
             child: SegmentedButton<bool>(
               expandedInsets: EdgeInsets.zero,
               segments: [
                 ButtonSegment(value: false, label: Text(tr('السور', 'Surahs'))),
-                ButtonSegment(value: true, label: Text(tr('الأجزاء', 'Juz'))),
+                ButtonSegment(value: true, label: Text(tr('الأحزاب', 'Hizbs'))),
               ],
-              selected: {_juz},
+              selected: {_showHizbs},
               showSelectedIcon: false,
               onSelectionChanged: (values) =>
-                  setState(() => _juz = values.first),
+                  setState(() => _showHizbs = values.first),
             ),
           ),
         ),
@@ -328,7 +354,9 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
             ),
           ],
         ),
-        Expanded(child: ListView(children: rows)),
+        Expanded(
+          child: ListView(key: ValueKey(_showHizbs), children: rows),
+        ),
       ],
     );
   }
@@ -443,7 +471,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
       await DhikrNotifications.instance.scheduleReminderGroup('quran_khatma');
       return true;
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -454,6 +482,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
             ),
           ),
         );
+      }
       return false;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -471,7 +500,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
 
   Future<void> _toggleReminder(bool enabled) async {
     if (enabled && !await DhikrNotifications.instance.requestPermission()) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -482,6 +511,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
             ),
           ),
         );
+      }
       return;
     }
     if (mounted) await _mutate(() => _store.setReminder(enabled));
@@ -497,7 +527,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
         minute: plan.reminderMinute,
       ),
     );
-    if (time != null && mounted)
+    if (time != null && mounted) {
       await _mutate(
         () => _store.setReminder(
           plan.reminderEnabled,
@@ -505,6 +535,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
           minute: time.minute,
         ),
       );
+    }
   }
 
   Future<void> _delete() async {
@@ -555,17 +586,19 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
   }
 
   Widget _khatma() {
-    if (_loadError != null)
+    if (_loadError != null) {
       return Center(
         child: TextButton(
           onPressed: _loadKhatma,
           child: Text(tr('إعادة المحاولة', 'Retry')),
         ),
       );
-    if (!_khatmaReady)
+    }
+    if (!_khatmaReady) {
       return Center(child: CircularProgressIndicator(color: p.accent));
+    }
     final plan = _store.plan;
-    if (_creating)
+    if (_creating) {
       return ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -592,10 +625,22 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
           const SizedBox(height: 14),
           Wrap(
             spacing: 8,
+            runSpacing: 6,
             children: [
               for (final days in [7, 15, 30, 60])
                 ChoiceChip(
                   label: Text(tr('$days يوم', '$days days')),
+                  labelStyle: TextStyle(color: p.text),
+                  color: WidgetStateProperty.resolveWith((states) =>
+                    states.contains(WidgetState.selected)
+                        ? Color.alphaBlend(p.accent.withValues(alpha: .20), p.card)
+                        : p.card),
+                  checkmarkColor: p.accent,
+                  side: BorderSide(
+                    color: _days.text == '$days'
+                        ? p.accent
+                        : p.text.withValues(alpha: .20),
+                  ),
                   selected: _days.text == '$days',
                   onSelected: (_) => setState(() => _days.text = '$days'),
                 ),
@@ -606,7 +651,19 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
             key: const ValueKey('khatma_days'),
             controller: _days,
             keyboardType: TextInputType.number,
+            style: TextStyle(color: p.text),
+            cursorColor: p.accent,
             decoration: InputDecoration(
+              filled: true,
+              fillColor: p.card,
+              labelStyle: TextStyle(color: p.text.withValues(alpha: .74)),
+              floatingLabelStyle: TextStyle(color: p.accent),
+              enabledBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: p.text.withValues(alpha: .32)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderSide: BorderSide(color: p.accent, width: 1.5),
+              ),
               labelText: tr(
                 'المدة بالأيام (1–604)',
                 'Duration in days (1–604)',
@@ -640,7 +697,8 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
           ),
         ],
       );
-    if (plan == null)
+    }
+    if (plan == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -679,6 +737,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
           ),
         ),
       );
+    }
     final range = plan.currentWird;
     final first = getPageData(range.firstPage).first;
     final last = getPageData(range.lastPage).last;
@@ -755,7 +814,7 @@ class _QuranReaderDrawerState extends State<QuranReaderDrawer> {
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
             child: OutlinedButton.icon(
               onPressed: () => widget.onJump(range.firstPage),
-              icon: const Icon(Icons.menu_book_rounded),
+              icon: QooutAyahIcon(color: p.accent, size: 18),
               label: Text(tr('قراءة الورد', 'Read this wird')),
             ),
           ),

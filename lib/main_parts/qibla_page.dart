@@ -239,35 +239,34 @@ class _QiblaPageState extends State<QiblaPage> {
       const Spacer(),
       ValueListenableBuilder<({double? heading, bool aligned})>(
         valueListenable: _compassState,
+        builder: (context, compass, _) => Center(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 150),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) => ScaleTransition(
+              scale: animation,
+              child: FadeTransition(opacity: animation, child: child),
+            ),
+            child: _QiblaAlignmentIndicator(
+              key: ValueKey<bool>(compass.aligned),
+              aligned: compass.aligned,
+              available: direction != null && compass.heading != null,
+            ),
+          ),
+        ),
+      ),
+      const Spacer(),
+      ValueListenableBuilder<({double? heading, bool aligned})>(
+        valueListenable: _compassState,
         builder: (context, compass, _) {
           final heading = compass.heading;
-          final qiblaAligned = compass.aligned;
           final relative = direction != null && heading != null
               ? (direction - heading) * math.pi / 180
               : 0.0;
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Transform.translate(
-                offset: const Offset(0, -14),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 150),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (child, animation) => ScaleTransition(
-                    scale: animation,
-                    child: FadeTransition(opacity: animation, child: child),
-                  ),
-                  child: Center(
-                    key: ValueKey<bool>(qiblaAligned),
-                    child: _KaabaAlignmentIndicator(
-                      aligned: qiblaAligned,
-                      available: direction != null && heading != null,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
               Center(child: Container(width: 250, height: 250, decoration: BoxDecoration(shape: BoxShape.circle, color: Theme.of(context).colorScheme.surface, border: Border.all(color: const Color(0xFFE2E9E3), width: 9), boxShadow: [BoxShadow(color: green.withValues(alpha: .07), blurRadius: 25)]),
                 child: Stack(alignment: Alignment.center, children: [
                   Positioned(top: 16, child: Text(isEnglish ? 'N' : 'ق', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold))),
@@ -301,35 +300,25 @@ class _QiblaPageState extends State<QiblaPage> {
         onPressed: _loading ? null : _locate,
         icon: _loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.my_location),
         label: Text(_loading ? tr('جارٍ تحديد الموقع…') : hasLocation ? tr('موقعي الحالي', 'Current location') : tr('تحديد موقعي')),
-        style: FilledButton.styleFrom(backgroundColor: (!appPalette.dark && appPalette.light == 'gold') ? appPalette.icon : green, padding: const EdgeInsets.all(15)),
+        style: FilledButton.styleFrom(backgroundColor: green, padding: const EdgeInsets.all(15)),
       )),
     ]));
   }
 }
 
 
-class _KaabaAlignmentIndicator extends StatelessWidget {
+class _QiblaAlignmentIndicator extends StatelessWidget {
   final bool aligned;
   final bool available;
-  const _KaabaAlignmentIndicator({required this.aligned, required this.available});
+  const _QiblaAlignmentIndicator({super.key, required this.aligned, required this.available});
 
   @override
   Widget build(BuildContext context) {
     final lit = aligned && available;
-    return SizedBox(
-      width: 50,
-      height: 50,
-      child: SvgPicture.asset(
-        'assets/kaaba.svg',
-        width: 50,
-        height: 50,
-        fit: BoxFit.contain,
-        colorFilter: ColorFilter.mode(
-          // Match the cyan icon accent exactly when the Qibla is aligned.
-          lit ? ((appPalette.cyan || (!appPalette.dark && appPalette.light == 'gold')) ? appPalette.icon : const Color(0xFF006C42)) : const Color(0xFF9AA29D),
-          BlendMode.srcIn,
-        ),
-      ),
+    return QooutIslamIcon(
+      'kaaba',
+      size: 35,
+      color: lit ? appPalette.icon : const Color(0xFF9AA29D),
     );
   }
 }

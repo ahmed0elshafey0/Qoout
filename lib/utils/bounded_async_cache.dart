@@ -1,10 +1,8 @@
-import 'dart:collection';
-
 /// Bounded LRU cache. A failed evicted request cannot remove its replacement.
 class BoundedAsyncCache<K, V> {
   BoundedAsyncCache(this.capacity) : assert(capacity > 0);
   final int capacity;
-  final _entries = LinkedHashMap<K, Future<V>>();
+  final _entries = <K, Future<V>>{};
   int get length => _entries.length;
 
   Future<V> get(K key, Future<V> Function() load) {

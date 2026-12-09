@@ -1,3 +1,4 @@
+import 'qoout_svg_icons.dart';
 import 'custom_adhan_page.dart';
 import 'spoken_reminders_page.dart';
 import 'notification_policy.dart';
@@ -5,14 +6,15 @@ import 'widgets/adhan_delivery_choice.dart';
 import 'app_palette.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'qoout_numerals.dart';
 import 'package:flutter/services.dart';
 
 import 'app_localizations.dart';
 import 'notification_service.dart';
 import 'adhan_audio_service.dart';
 import 'adhan_voice_catalog.dart';
-import 'background_reliability.dart';
+import 'widgets/settings_permission_card.dart';
 import 'qoout_prefs.dart';
 
 class AzanSettingsPage extends StatefulWidget {
@@ -41,8 +43,8 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
   };
   final Set<String> _saving = <String>{};
   String _delivery = 'notification';
-  // Kept independently of the notification-vs-continuous playback choice.
-  String _continuousAudioRoute = 'media';
+  bool _bypassSilent = false;
+  int _permissionRevision = 0;
   bool _loading = true;
   bool _previewBusy = false;
   String? _previewingPrayer;
@@ -107,9 +109,11 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
     final prefs = await QoootPrefs.instance();
     await CustomAdhanPage.refreshCatalog();
     await prefs.reload();
-    _delivery = prefs.getString('qoout_adhan_delivery') ?? 'notification';
-    final audioRoute = prefs.getString('qoout_continuous_adhan_audio_route');
-    _continuousAudioRoute = audioRoute == 'alarm' ? 'alarm' : 'media';
+    _delivery = prefs.getString('qoout_adhan_delivery') == 'persistent'
+        ? 'persistent'
+        : 'notification';
+    _bypassSilent =
+        prefs.getBool('qoout_adhan_continuous_bypass_silent') ?? false;
     try {
       _availableVoices = await AdhanAudioService.getAvailableVoices();
     } catch (_) {
@@ -131,11 +135,13 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
               ? AdhanVoiceCatalog.systemNotification
               : AdhanVoiceCatalog.resolveForPrayer(
                   prayer.key, savedMethod ?? migratedVoice);
-      if (storedVoice != migratedVoice)
+      if (storedVoice != migratedVoice) {
         await prefs.setString('azan_voice_${prayer.key}', migratedVoice);
-      if (savedMethod != _methods[prayer.key])
+      }
+      if (savedMethod != _methods[prayer.key]) {
         await prefs.setString(
             'azan_method_${prayer.key}', _methods[prayer.key]!);
+      }
     }
     if (mounted) setState(() => _loading = false);
     unawaited(_ensureScheduleInBackground());
@@ -178,12 +184,14 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
         voice: systemMode ? AdhanVoiceCatalog.defaultVoice : method,
       );
       await DhikrNotifications.instance.scheduleSinglePrayerAdhan(prayer.key);
+      if (mounted) setState(() => _permissionRevision++);
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(isEnglish
                 ? 'Could not update ${prayer.en}: $error'
                 : 'تعذر تحديث أذان ${prayer.ar}: $error')));
+      }
     } finally {
       if (mounted) setState(() => _saving.remove(prayer.key));
     }
@@ -199,8 +207,9 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
               ? 'system'
               : 'adhan')
           : 'off';
-      if (enabled && (_methods[prayer.key] ?? '').isEmpty)
+      if (enabled && (_methods[prayer.key] ?? '').isEmpty) {
         _methods[prayer.key] = AdhanVoiceCatalog.defaultVoice;
+      }
     });
     unawaited(_savePrayer(prayer));
   }
@@ -211,9 +220,10 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
     if (method == null || _saving.contains(prayer.key)) return;
     setState(() {
       _methods[prayer.key] = method;
-      if (_modes[prayer.key] != 'off')
+      if (_modes[prayer.key] != 'off') {
         _modes[prayer.key] =
             method == AdhanVoiceCatalog.systemNotification ? 'system' : 'adhan';
+      }
     });
     // If another adhan is being previewed, immediately replace it with the
     // newly chosen recording, starting at 00:00 without manual re-tapping.
@@ -242,12 +252,19 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
           await AdhanAudioService.stopPreview();
         } else if (voice != AdhanVoiceCatalog.systemNotification &&
             !_availableVoices.contains(voice)) {
-          // Do not leave the old voice playing if the newly selected file is
-          // missing from this APK.
+          // Stop the previous preview when this voice is unavailable.
           await AdhanAudioService.stopPreview();
           throw PlatformException(
             code: 'ADHAN_RESOURCE_MISSING',
-            message: 'ملف الصوت غير موجود داخل APK. تأكد من مجلد azan ثم أعد البناء.',
+            message: voice.startsWith('custom_')
+                ? tr(
+                    'ملف الأذان المضاف غير متاح. جرّب استيراده مرة أخرى.',
+                    'The imported adhan file is unavailable. Import it again.',
+                  )
+                : tr(
+                    'ملف الصوت غير متاح. نزّل ملفات الصوت من إعدادات الأذان.',
+                    'The recording is unavailable. Download audio files in Adhan settings.',
+                  ),
           );
         } else {
           await AdhanAudioService.preview(voice: voice, prayerAr: prayer.ar);
@@ -298,14 +315,14 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
           child: Text(tr('تنبيه النظام', 'System notification sound'))),
     ];
     return Card(
-      margin: const EdgeInsets.only(bottom: 11),
+      margin: AdhanDeliveryChoice.cardMargin,
       elevation: 0,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
               color: Theme.of(context).dividerColor.withValues(alpha: .45))),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(AdhanDeliveryChoice.switchInset),
         child: Column(children: [
           Row(children: [
             CircleAvatar(
@@ -361,8 +378,7 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
                               Tooltip(
                                 message: _previewingPrayer == prayer.key
                                     ? tr('إيقاف المعاينة', 'Stop preview')
-                                    : tr('معاينة كإشعار',
-                                        'Preview as notification'),
+                                    : tr('معاينة التسجيل', 'Preview recording'),
                                 child: IconButton.filledTonal(
                                   onPressed: _previewBusy
                                       ? null
@@ -402,90 +418,48 @@ class _AzanSettingsPageState extends State<AzanSettingsPage> {
           : ListView(
               padding: const EdgeInsets.all(18),
               children: [
-                if (_availableVoices.length < _voices.length)
-                  Container(
-                    margin: const EdgeInsets.only(top: 12),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(14)),
-                    child: Text(isEnglish
-                        ? 'Some adhan MP3 files are missing from the APK. Confirm all nine files are directly inside the project-root azan folder, then rebuild.'
-                        : 'بعض ملفات الأذان غير موجودة داخل APK. تأكد من وجود ملفات MP3 المطلوبة مباشرة داخل مجلد azan بجذر المشروع ثم أعد البناء.'),
+                SettingsPermissionCard(revision: _permissionRevision),
+                const SizedBox(height: 12),
+                Card(
+                  margin: AdhanDeliveryChoice.cardMargin,
+                  child: ListTile(
+                    minTileHeight: 68,
+                    leading: Icon(Icons.notifications_active_outlined, color: appPalette.icon),
+                    title: Text(tr('تنبيه اقتراب الصلاة والإقامة', 'Prayer and iqama reminders')),
+                    trailing: Icon(Icons.chevron_right, color: appPalette.icon),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SpokenRemindersPage())),
                   ),
-                const SizedBox(height: 12),
-                const BackgroundReliabilityCard(),
-                const SizedBox(height: 12),
-                Card(child: ListTile(
-                  leading: Icon(Icons.notifications_active_outlined, color: appPalette.icon),
-                  title: Text(tr('تنبيه اقتراب الصلاة والإقامة', 'Prayer and iqama reminders')),
-                  trailing: Icon(Icons.chevron_left, color: appPalette.icon),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SpokenRemindersPage())),
-                )),
+                ),
                 const SizedBox(height: 12),
                 AdhanDeliveryChoice(
-                    value: _delivery,
-                    onChanged: (value) async {
-                      setState(() => _delivery = value);
-                      await (await QoootPrefs.instance())
-                          .setString('qoout_adhan_delivery', value);
-                    }),
-                if (_delivery == 'persistent') ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(tr('مسار صوت الأذان المستمر', 'Continuous adhan audio output'),
-                            style: const TextStyle(fontWeight: FontWeight.w800)),
-                          RadioGroup<String>(
-                            groupValue: _continuousAudioRoute,
-                            onChanged: (route) async {
-                              if (route != 'media' && route != 'alarm') return;
-                              setState(() => _continuousAudioRoute = route!);
-                              await (await QoootPrefs.instance()).setString(
-                                'qoout_continuous_adhan_audio_route', route!);
-                            },
-                            child: Column(children: [
-                              RadioListTile<String>(
-                                key: const ValueKey('adhan_output_media'),
-                                value: 'media',
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(tr('الميديا', 'Media')),
-                                subtitle: Text(tr('يتبع مستوى صوت الوسائط',
-                                  'Uses the media volume control')),
-                              ),
-                              RadioListTile<String>(
-                                key: const ValueKey('adhan_output_alarm'),
-                                value: 'alarm',
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(tr('المنبّه', 'Alarm')),
-                                subtitle: Text(tr('يتبع مستوى صوت المنبّهات',
-                                  'Uses the alarm volume control')),
-                              ),
-                            ]),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  value: _delivery,
+                  onChanged: (value) async {
+                    setState(() => _delivery = value);
+                    await (await QoootPrefs.instance())
+                        .setString('qoout_adhan_delivery', value);
+                    if (mounted) setState(() => _permissionRevision++);
+                  },
+                  bypassSilent: _bypassSilent,
+                  onBypassSilentChanged: (value) async {
+                    setState(() => _bypassSilent = value);
+                    await (await QoootPrefs.instance())
+                        .setBool('qoout_adhan_continuous_bypass_silent', value);
+                    if (mounted) setState(() => _permissionRevision++);
+                  },
+                ),
+                if (_delivery != 'persistent')
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(tr(
-                      'التشغيل المستمر يعمل حتى في وضع الصامت أو الاهتزاز؛ ويتأثر بإعدادات عدم الإزعاج والصوت في الجهاز.',
-                      'Continuous playback can work on silent/vibrate; device volume and Do Not Disturb rules still apply.')),
+                      'في وضع الصامت أو الاهتزاز يظهر إشعار الأذان دون صوت.',
+                      'On silent or vibrate, the adhan notification appears without sound.',
+                    )),
                   ),
-                ] else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(tr('في وضع الصامت أو الاهتزاز يظهر إشعار الأذان دون صوت.',
-                      'On silent or vibrate, the adhan notification appears without sound.'))),
                 ..._prayers.map(_buildPrayerCard),
-                Card(child: ListTile(leading: Icon(Icons.audio_file_outlined, color: appPalette.icon),
+                Card(child: ListTile(leading: QooutIslamIcon('adhan', color: appPalette.icon),
                   title: Text(tr('أصوات الأذان المضافة', 'My adhan sounds')),
                   subtitle: Text(tr('إضافة ملف من الجهاز أو حذف صوت مضاف', 'Import or remove audio')),
-                  trailing: const Icon(Icons.chevron_left),
+                  trailing: const Icon(Icons.chevron_right),
                   onTap: () async { await Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomAdhanPage())); if (mounted) await _load(); },
                 )),
               ],

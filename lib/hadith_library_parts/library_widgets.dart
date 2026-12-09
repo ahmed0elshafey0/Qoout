@@ -38,7 +38,7 @@ class _ManageBooksBanner extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, color: Colors.white),
+              Icon(Icons.chevron_right_rounded, color: Colors.white),
             ],
           ),
         ),
@@ -48,7 +48,7 @@ class _ManageBooksBanner extends StatelessWidget {
 }
 
 class _LibraryMessage extends StatelessWidget {
-  final IconData icon;
+  final Widget icon;
   final String title;
   final String message;
   final String? actionLabel;
@@ -71,7 +71,7 @@ class _LibraryMessage extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 18, vertical: compact ? 28 : 46),
       child: Column(
         children: [
-          Icon(icon, size: 45, color: appPalette.icon),
+          icon,
           const SizedBox(height: 12),
           Text(title, textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: colors.onSurface)),
           const SizedBox(height: 7),
@@ -103,11 +103,11 @@ class _BookTile extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(color: _green.withValues(alpha: .09), borderRadius: BorderRadius.circular(13)),
-            child: Icon(Icons.menu_book_rounded, color: appPalette.icon),
+            child: Center(child: QooutAyahIcon(color: appPalette.icon, size: 24)),
           ),
           title: Text(book.displayTitle, style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface)),
           subtitle: Text(book.displayAuthor, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
-          trailing: Icon(isEnglish ? Icons.chevron_right : Icons.chevron_left, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          trailing: Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.onSurfaceVariant),
           onTap: () => Navigator.push(context, FastPageRoute(builder: (_) => HadithChaptersPage(book: book))),
         ),
       );

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/tasbih_progress.dart';
+import 'package:qoout/tasbih_progress.dart';
 
 void main() {
   test('milestones change at 100, 1000 and each subsequent decade', () {

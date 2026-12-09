@@ -2,7 +2,7 @@
     android:id="@+id/widget_hadith_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/qoout_widget_background"
+    android:background="@drawable/qoout_widget_date_background"
     android:orientation="vertical"
     android:layoutDirection="rtl"
     android:gravity="top"
@@ -23,19 +23,37 @@
             android:textSize="16sp"
             android:textStyle="bold"
         android:fontFamily="@font/cairo" />
-        <TextView
+        <RelativeLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/qoout_widget_pill"
-            android:paddingLeft="9dp"
-            android:paddingRight="9dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:text="قُوت"
-            android:textColor="#E7D3AD"
-            android:textSize="10sp"
-            android:textStyle="bold"
-        android:fontFamily="@font/cairo" />
+            android:layoutDirection="ltr">
+            <ImageView
+                android:id="@+id/widget_hadith_brand_pill"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_alignLeft="@+id/widget_hadith_brand"
+                android:layout_alignRight="@id/widget_hadith_brand"
+                android:layout_alignTop="@id/widget_hadith_brand"
+                android:layout_alignBottom="@id/widget_hadith_brand"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/qoout_widget_pill" />
+            <TextView
+                android:id="@id/widget_hadith_brand"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentLeft="true"
+                android:layout_alignParentTop="true"
+                android:paddingLeft="9dp"
+                android:paddingRight="9dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="قُوت"
+                android:textColor="#E7D3AD"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/cairo" />
+        </RelativeLayout>
     </LinearLayout>
 
     <TextView
@@ -47,7 +65,7 @@
         android:gravity="right"
         android:maxLines="5"
         android:text="سيظهر حديث اليوم هنا بعد تحديث بيانات قُوت"
-        android:textColor="#BDE4C9"
+        android:textColor="#539176"
         android:textDirection="rtl"
         android:includeFontPadding="false"
         android:textSize="14sp"
@@ -88,20 +106,38 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:layoutDirection="rtl">
-        <TextView
-            android:id="@+id/widget_hadith_grade"
+        <RelativeLayout
+            android:id="@+id/widget_hadith_grade_badge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/qoout_widget_pill"
-            android:paddingLeft="8dp"
-            android:paddingRight="8dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:text="صحيح"
-            android:textColor="#E7D3AD"
-            android:textSize="9sp"
-            android:textStyle="bold"
-        android:fontFamily="@font/cairo" />
+            android:layoutDirection="ltr">
+            <ImageView
+                android:id="@+id/widget_hadith_grade_pill"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_alignLeft="@+id/widget_hadith_grade"
+                android:layout_alignRight="@id/widget_hadith_grade"
+                android:layout_alignTop="@id/widget_hadith_grade"
+                android:layout_alignBottom="@id/widget_hadith_grade"
+                android:importantForAccessibility="no"
+                android:scaleType="fitXY"
+                android:src="@drawable/qoout_widget_pill" />
+            <TextView
+                android:id="@id/widget_hadith_grade"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentLeft="true"
+                android:layout_alignParentTop="true"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:text="صحيح"
+                android:textColor="#E7D3AD"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:fontFamily="@font/cairo" />
+        </RelativeLayout>
         <TextView
             android:id="@+id/widget_hadith_reference"
             android:layout_width="0dp"

@@ -1,5 +1,7 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
+import '../qoout_svg_icons.dart';
 import 'package:flutter/services.dart';
 import '../app_localizations.dart';
 import '../quran/reader_palette.dart';
@@ -56,6 +58,8 @@ class _TafsirDownloadsPageState extends State<TafsirDownloadsPage> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: Padding(padding: const EdgeInsets.all(15), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
+          QooutIslamIcon('tafsir', color: p.accent, size: 24),
+          const SizedBox(width: 8),
           Expanded(child: Text(e.title, style: TextStyle(color: p.text, fontSize: 17, fontWeight: FontWeight.w700))),
           IconButton(tooltip: tr('المصدر', 'Source'), onPressed: () => _source(e), icon: Icon(Icons.info_outline, color: p.accent)),
           ReorderableDragStartListener(index: index, child: Padding(padding: const EdgeInsets.all(8),

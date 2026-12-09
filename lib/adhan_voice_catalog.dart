@@ -13,6 +13,7 @@ class AdhanVoiceCatalog {
   static List<AdhanVoiceOption> custom = [];
   static List<AdhanVoiceOption> get voices => [...builtInVoices, ...custom];
   static const builtInVoices = <AdhanVoiceOption>[
+    AdhanVoiceOption(key: 'mahmoud_mohamed_ramadan', ar: 'محمود محمد رمضان', en: 'Mahmoud Mohamed Ramadan'),
     AdhanVoiceOption(key:'nasr_el_din_tobar', ar:'نصر الدين طوبار', en:'Nasr El-Din Tobar'),
     AdhanVoiceOption(key: 'quds_nour_al_din_hamza', ar: 'القدس - نور الدين حمزة', en: 'Quds - Nour al-Din Hamza'),
     AdhanVoiceOption(key: 'makkah_ali_ahmed_molla', ar: 'مكة - علي أحمد ملا', en: 'Makkah - Ali Ahmed Molla'),
@@ -28,7 +29,7 @@ class AdhanVoiceCatalog {
   static const defaultVoice = 'quds_nagy_qazaz';
   static const systemNotification = 'system_notification';
   static const Set<String> _supported = {
-    'nasr_el_din_tobar', 'quds_nour_al_din_hamza', 'makkah_ali_ahmed_molla', 'quds_nagy_qazaz',
+    'mahmoud_mohamed_ramadan', 'nasr_el_din_tobar', 'quds_nour_al_din_hamza', 'makkah_ali_ahmed_molla', 'quds_nagy_qazaz',
     'cairo_ahmed_hadad', 'cairo_abdelbaset_abd_elsamad', 'cairo_mohamed_refaat',
     'madinah_essam_bukhari', 'cairo_mahmoud_kalil_elhosary', 'cairo_mohamed_ali_elbana',
   };

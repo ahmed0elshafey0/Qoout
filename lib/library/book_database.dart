@@ -160,10 +160,11 @@ void _ensureIndex(sql.Database db) {
           .isNotEmpty &&
       db
           .select('PRAGMA table_info(pages)')
-          .any((r) => r['name'] == 'source_id'))
+          .any((r) => r['name'] == 'source_id')) {
     db.execute(
       'CREATE INDEX IF NOT EXISTS pages_source_id_idx ON pages(source_id)',
     );
+  }
 }
 
 Future<void> _bookDatabaseWorker(List<Object> args) async {
@@ -181,7 +182,7 @@ Future<void> _bookDatabaseWorker(List<Object> args) async {
       } catch (_) {
         /* Still permit reads on a read-only filesystem. */
       } finally {
-        migration?.dispose();
+        migration?.close();
       }
     }
     final db = sql.sqlite3.open(
@@ -224,7 +225,7 @@ Future<void> _bookDatabaseWorker(List<Object> args) async {
             await _import(db, m);
             break;
           case 'close':
-            db.dispose();
+            db.close();
             owned = null;
             reply.send({'id': id, 'value': null});
             return;
@@ -238,7 +239,7 @@ Future<void> _bookDatabaseWorker(List<Object> args) async {
     }
   } finally {
     commands.close();
-    owned?.dispose();
+    owned?.close();
   }
 }
 
@@ -269,8 +270,9 @@ Future<void> _import(sql.Database db, Map m) async {
       m['path'] as String,
     ).openRead().transform(utf8.decoder).transform(const LineSplitter())) {
       if (line.trim().isEmpty) continue;
-      if (count % 100 == 0 && cancel.existsSync())
+      if (count % 100 == 0 && cancel.existsSync()) {
         throw const FileSystemException('تم إلغاء التحميل');
+      }
       final row = jsonDecode(line) as Map;
       count++;
       if (pages) {
@@ -287,8 +289,9 @@ Future<void> _import(sql.Database db, Map m) async {
         search!.execute([n, normalizeBookSearch(body)]);
       } else {
         final target = lookup!.select([row['page_id']]);
-        if (target.isNotEmpty)
+        if (target.isNotEmpty) {
           toc!.execute([row['title_text'] ?? '', target.first['n']]);
+        }
       }
       if (count % 500 == 0) {
         db.execute('COMMIT');
@@ -297,19 +300,21 @@ Future<void> _import(sql.Database db, Map m) async {
         transaction = true;
       }
     }
-    if (cancel.existsSync())
+    if (cancel.existsSync()) {
       throw const FileSystemException('تم إلغاء التحميل');
-    if (count != m['rows'])
+    }
+    if (count != m['rows']) {
       throw const FormatException('عدد الصفحات غير مطابق للفهرس');
+    }
     db.execute('COMMIT');
     transaction = false;
   } catch (_) {
     if (transaction) db.execute('ROLLBACK');
     rethrow;
   } finally {
-    page?.dispose();
-    search?.dispose();
-    lookup?.dispose();
-    toc?.dispose();
+    page?.close();
+    search?.close();
+    lookup?.close();
+    toc?.close();
   }
 }

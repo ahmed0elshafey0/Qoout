@@ -116,11 +116,19 @@ class _BookManagementPageState extends State<BookManagementPage> {
       _downloading.add(book.id);
       _progress[book.id] = 0;
     });
+    final progressClock = Stopwatch()..start();
     try {
       await BookStorageService.instance.installBook(
         entry: entry,
         onProgress: (value) {
           if (!mounted) return;
+          final previous = _progress[book.id];
+          if (value == previous) return;
+          final changedMode = (value == null) != (previous == null);
+          if (!changedMode && value != 1 && progressClock.elapsedMilliseconds < 120) {
+            return;
+          }
+          progressClock.reset();
           setState(() => _progress[book.id] = value);
         },
       );
@@ -196,13 +204,13 @@ class _BookManagementPageState extends State<BookManagementPage> {
       );
     } else if (installed == null) {
       action = FilledButton.tonalIcon(
-        onPressed: canInstall ? () => _install(book, entry!) : null,
+        onPressed: canInstall ? () => _install(book, entry) : null,
         icon: const Icon(Icons.download_rounded, size: 18),
         label: Text(tr('تحميل')),
       );
     } else if (hasUpdate) {
       action = FilledButton.tonalIcon(
-        onPressed: canInstall ? () => _install(book, entry!) : null,
+        onPressed: canInstall ? () => _install(book, entry) : null,
         icon: const Icon(Icons.system_update_alt_rounded, size: 18),
         label: Text(tr('تحديث')),
       );
@@ -233,7 +241,7 @@ class _BookManagementPageState extends State<BookManagementPage> {
               width: 42,
               height: 42,
               decoration: BoxDecoration(color: _green.withValues(alpha: .09), borderRadius: BorderRadius.circular(12)),
-              child: Icon(Icons.menu_book_rounded, color: appPalette.icon),
+              child: Center(child: QooutAyahIcon(color: appPalette.icon, size: 24)),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -331,7 +339,7 @@ class _BookManagementPageState extends State<BookManagementPage> {
           ? Center(child: CircularProgressIndicator(color: _green))
           : _error != null
               ? _LibraryMessage(
-                  icon: Icons.cloud_off_rounded,
+                  icon: Icon(Icons.cloud_off_rounded, size: 45, color: appPalette.icon),
                   title: tr('تعذّر الوصول إلى قائمة الكتب'),
                   message: _error!,
                   actionLabel: tr('إعادة المحاولة'),

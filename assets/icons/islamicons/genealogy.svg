@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" overflow="visible" class="islamicon islamicon-genealogy">
+  <circle cx="9.95" cy="3.5437" r="1.7938" fill="currentColor"/>
+  <path d="M9.95 5.3375C9.95 7.7719 3.8 7.7719 3.8 10.2063"/>
+  <path d="M9.95 5.3375C9.95 7.7719 16.1 7.7719 16.1 10.2063"/>
+  <circle cx="3.8" cy="12" r="1.7938"/>
+  <circle cx="16.1" cy="12" r="1.7938"/>
+  <path d="M16.1 13.7938C16.1 16.2281 12 16.2281 12 18.6625"/>
+  <path d="M16.1 13.7938C16.1 16.2281 20.2 16.2281 20.2 18.6625"/>
+  <circle cx="12" cy="20.4563" r="1.7938"/>
+  <circle cx="20.2" cy="20.4563" r="1.7938"/>
+  <path d="M3.8 13.7938V18.6625"/>
+  <circle cx="3.8" cy="20.4563" r="1.7938"/>
+</svg>

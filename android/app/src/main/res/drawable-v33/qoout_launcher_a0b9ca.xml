@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/qoout_launcher_bg_a0b9ca" />
+    <foreground android:drawable="@drawable/qoout_foreground_dark" />
+    <monochrome android:drawable="@drawable/qoout_foreground_green" />
+</adaptive-icon>

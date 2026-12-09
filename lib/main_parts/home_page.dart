@@ -134,14 +134,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  IconData _sectionIcon(String id) {
+  Widget _sectionIcon(String id) {
     switch (id) {
-      case 'hadith': return Icons.book_outlined;
-      case 'library': return Icons.library_books_outlined;
-      case 'dua': return Icons.volunteer_activism_outlined;
-      case 'asma': return Icons.auto_awesome_outlined;
-      case 'tools': return Icons.grid_view_rounded;
-      default: return Icons.widgets_outlined;
+      case 'hadith': return QooutIslamIcon('muhammad', color: appPalette.icon, size: 19);
+      case 'library': return QooutIslamIcon('islamic-library', color: appPalette.icon, size: 19);
+      case 'dua': return QooutIslamIcon('dua-sitting', color: appPalette.icon, size: 19);
+      case 'asma': return QooutAllahNamesIcon(color: appPalette.icon, size: 19);
+      case 'tools': return Icon(Icons.grid_view_rounded, color: appPalette.icon, size: 19);
+      default: return Icon(Icons.widgets_outlined, color: appPalette.icon, size: 19);
     }
   }
 
@@ -186,7 +186,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         child: const Icon(Icons.drag_handle_rounded, size: 23),
                       ),
                       title: Row(children: [
-                        Icon(_sectionIcon(section), color: appPalette.icon, size: 19),
+                        _sectionIcon(section),
                         const SizedBox(width: 9),
                         Expanded(child: Text(_sectionTitle(section),
                             style: const TextStyle(fontWeight: FontWeight.w700))),
@@ -242,11 +242,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadHomeLayout());
-    appDailyDhikrCount.addListener(_queueWidgetRefresh);
-    appPrayerCoordinates.addListener(_queueWidgetRefresh);
+    unawaited(loadQuranLastReadPage());
     appLanguage.addListener(_queueWidgetRefresh);
-    PrayerTimeAdjustments.offsets.addListener(_queueWidgetRefresh);
-    PrayerTimeAdjustments.globalOffsetMinutes.addListener(_queueWidgetRefresh);
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncHomeWidgets());
     _scheduleWidgetMidnightRefresh();
   }
@@ -254,11 +251,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    appDailyDhikrCount.removeListener(_queueWidgetRefresh);
-    appPrayerCoordinates.removeListener(_queueWidgetRefresh);
     appLanguage.removeListener(_queueWidgetRefresh);
-    PrayerTimeAdjustments.offsets.removeListener(_queueWidgetRefresh);
-    PrayerTimeAdjustments.globalOffsetMinutes.removeListener(_queueWidgetRefresh);
     _widgetMidnightTimer?.cancel();
     super.dispose();
   }
@@ -283,14 +276,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _queueWidgetRefresh();
       _scheduleWidgetMidnightRefresh();
     });
-  }
-
-  String _widgetTime(DateTime time) {
-    final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
-    final minute = time.minute.toString().padLeft(2, '0');
-    final displayHour = hour.toString().padLeft(2, '0');
-    if (isEnglish) return '$displayHour:$minute ${time.hour < 12 ? 'AM' : 'PM'}';
-    return '$displayHour:$minute ${time.hour < 12 ? 'ص' : 'م'}';
   }
 
   String _widgetDateKey(DateTime date) =>
@@ -318,7 +303,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
       }
 
-      final dayIndex = today.difference(DateTime(today.year, 1, 1)).inDays % hadiths.length;
+      final dayIndex = calendarDayIndex(today) % hadiths.length;
       final index = manualIndex ?? dayIndex;
       final hadith = hadiths[index];
       final commentary = dailyHadithCommentary(hadith.source);
@@ -343,83 +328,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _syncHomeWidgets() async {
     try {
       final prefs = await QoootPrefs.instance();
-      final now = DateTime.now();
-      final quote = _todayDhikrQuote();
-
-      var coordinates = appPrayerCoordinates.value;
-      // Read the persisted coordinates as a safety net. It avoids rendering
-      // an empty prayer widget if the notifier has not been hydrated yet.
-      if (coordinates == null) {
-        final latitude = prefs.getDouble('prayer_latitude');
-        final longitude = prefs.getDouble('prayer_longitude');
-        if (latitude != null && longitude != null) {
-          coordinates = (latitude: latitude, longitude: longitude);
-          appPrayerCoordinates.value = coordinates;
-        }
-      }
-
-      var nextPrayer = isEnglish ? 'Location not set' : 'الموقع غير محدد';
-      String fajr = '—', dhuhr = '—', asr = '—', maghrib = '—', isha = '—';
-
-      if (coordinates != null) {
-        try {
-          final coords = Coordinates(coordinates.latitude, coordinates.longitude);
-          final params = CalculationMethod.egyptian.getParameters()..madhab = Madhab.shafi;
-          final today = PrayerTimes(coords, DateComponents.from(now), params);
-          final prayers = <(String, DateTime)>[
-            (tr('الفجر', 'Fajr'), PrayerTimeAdjustments.apply(today.fajr, 'fajr')),
-            (tr('الظهر', 'Dhuhr'), PrayerTimeAdjustments.apply(today.dhuhr, 'dhuhr')),
-            (tr('العصر', 'Asr'), PrayerTimeAdjustments.apply(today.asr, 'asr')),
-            (tr('المغرب', 'Maghrib'), PrayerTimeAdjustments.apply(today.maghrib, 'maghrib')),
-            (tr('العشاء', 'Isha'), PrayerTimeAdjustments.apply(today.isha, 'isha')),
-          ];
-          fajr = _widgetTime(prayers[0].$2);
-          dhuhr = _widgetTime(prayers[1].$2);
-          asr = _widgetTime(prayers[2].$2);
-          maghrib = _widgetTime(prayers[3].$2);
-          isha = _widgetTime(prayers[4].$2);
-
-          (String, DateTime)? next;
-          for (final prayer in prayers) {
-            if (prayer.$2.isAfter(now)) {
-              next = prayer;
-              break;
-            }
-          }
-          if (next == null) {
-            final tomorrow = PrayerTimes(
-              coords,
-              DateComponents.from(now.add(const Duration(days: 1))),
-              params,
-            );
-            next = (tr('الفجر', 'Fajr'), PrayerTimeAdjustments.apply(tomorrow.fajr, 'fajr'));
-          }
-          nextPrayer = '${next.$1} · ${_widgetTime(next.$2)}';
-        } catch (error) {
-          debugPrint('Qoout prayer widget calculation failed: $error');
-        }
-      }
-
-      final date = _arabicDate(now);
-      final hijri = _hijriDate(now);
-      await QooutHomeWidgetService.updateDashboard(
-        date: date,
-        hijriDate: hijri,
-        dailyQuote: isEnglish ? quote.en : quote.ar,
-        quoteSource: isEnglish ? quote.sourceEn : quote.sourceAr,
-        dhikrCount: appDailyDhikrCount.value,
-        nextPrayer: nextPrayer,
-      );
-      await QooutHomeWidgetService.updatePrayerTimes(
-        date: date,
-        fajr: fajr,
-        dhuhr: dhuhr,
-        asr: asr,
-        maghrib: maghrib,
-        isha: isha,
-        nextPrayer: nextPrayer,
-      );
       await _syncDailyHadithWidget(prefs);
+      await QooutHomeWidgetService.refreshPrayerTimes();
     } catch (error, stackTrace) {
       debugPrint('Qoout home-screen widget sync failed: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -435,11 +345,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // Keep this shortcut in sync with the appearance switch in Settings.
   Future<void> _toggleHomeTheme() async {
     final nextDarkMode = !appDarkMode.value;
-    appPalette.setDark(nextDarkMode);
-    appDarkMode.value = nextDarkMode;
     try {
-      final prefs = await QoootPrefs.instance();
-      await prefs.setBool('dark_mode', nextDarkMode);
+      await _setManualAppAppearance(nextDarkMode);
     } catch (error) {
       debugPrint('Could not save Qoout appearance from home: $error');
       if (mounted) {
@@ -482,15 +389,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             icon: Icon(Icons.tune_rounded, color: appPalette.icon),
           ),
           ValueListenableBuilder<bool>(
-            valueListenable: appDarkMode,
-            builder: (context, dark, _) => IconButton(
-              tooltip: dark
-                  ? tr('الوضع الداكن — التبديل إلى الفاتح', 'Dark mode — switch to light')
-                  : tr('الوضع الفاتح — التبديل إلى الداكن', 'Light mode — switch to dark'),
-              onPressed: _toggleHomeTheme,
-              icon: Icon(
-                dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                color: appPalette.icon,
+            valueListenable: _followSystemAppearance,
+            builder: (context, followsSystem, child) =>
+                followsSystem ? const SizedBox.shrink() : child!,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: appDarkMode,
+              builder: (context, dark, _) => IconButton(
+                tooltip: dark
+                    ? tr('الوضع الداكن — التبديل إلى الفاتح', 'Dark mode — switch to light')
+                    : tr('الوضع الفاتح — التبديل إلى الداكن', 'Light mode — switch to dark'),
+                onPressed: _toggleHomeTheme,
+                icon: Icon(
+                  dark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                  color: appPalette.icon,
+                ),
               ),
             ),
           ),
@@ -499,8 +411,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Container(
           padding: const EdgeInsets.fromLTRB(17, 15, 17, 14),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [darkGreen, green],
-                begin: Alignment.topRight, end: Alignment.bottomLeft),
+            gradient: appPalette.featureCardGradient,
             borderRadius: BorderRadius.circular(23),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -537,14 +448,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _homeQuickAccessRow(BuildContext context) => Row(children: [
     Expanded(
       flex: 6,
-      child: _homeQuickCard(
-        context: context,
-        icon: Icons.menu_book_rounded,
-        customIcon: QooutAyahIcon(color: appPalette.icon, size: 27),
-        title: tr('القرآن الكريم', 'Holy Quran'),
-        subtitle: tr('تابع من آخر موضع', 'Continue reading'),
-        onTap: () => Navigator.of(context).push<QuranReaderExit>(
-            FastPageRoute<QuranReaderExit>(builder: (_) => const QuranHomePage())),
+      child: ValueListenableBuilder<int?>(
+        valueListenable: quranLastReadPage,
+        builder: (context, page, _) => _homeQuickCard(
+          context: context,
+          icon: QooutAyahIcon(color: appPalette.icon, size: 27),
+          title: tr('القرآن الكريم', 'Holy Quran'),
+          subtitle: page == null
+              ? tr('ابدأ القراءة', 'Start reading')
+              : tr(
+                  'سورة ${quranPageSurahLabel(page)} · صفحة $page',
+                  'Surah ${quranPageSurahLabel(page)} · Page $page',
+                ),
+          subtitleMaxLines: 2,
+          onTap: () => Navigator.of(context).push<QuranReaderExit>(
+            FastPageRoute<QuranReaderExit>(
+              builder: (_) => const QuranHomePage(),
+            ),
+          ),
+        ),
       ),
     ),
     const SizedBox(width: 11),
@@ -552,10 +474,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       flex: 4,
       child: _homeQuickCard(
         context: context,
-        icon: Icons.fingerprint_rounded,
-        customIcon: SvgPicture.asset('assets/icons/prayer_beads.svg',
-          width: 28, height: 28,
-          colorFilter: ColorFilter.mode(appPalette.icon, BlendMode.srcIn)),
+        icon: QooutIslamIcon('prayer-beads', color: appPalette.icon, size: 28),
         title: tr('الأذكار', 'Adhkar'),
         subtitle: tr('جميع الأذكار', 'All adhkar'),
         onTap: () => widget.onNavigate(1),
@@ -565,10 +484,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _homeQuickCard({
     required BuildContext context,
-    required IconData icon,
-    Widget? customIcon,
+    required Widget icon,
     required String title,
     required String subtitle,
+    int subtitleMaxLines = 1,
     required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
@@ -587,12 +506,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center, children: [
-            customIcon ?? Icon(icon, color: appPalette.icon, size: 28),
+            icon,
             const SizedBox(height: 7),
             Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: theme.colorScheme.onSurface,
                     fontSize: 15, fontWeight: FontWeight.w900)),
-            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+            Text(subtitle, maxLines: subtitleMaxLines, overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 11)),
           ]),
         ),
@@ -639,7 +558,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           Text(tr('تعرّف على الأسماء ومعانيها', 'Explore the names and their meanings'),
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ])),
-        Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+        Icon(Icons.chevron_right_rounded,
           color: Theme.of(context).colorScheme.onSurfaceVariant),
       ]),
     ),
@@ -653,19 +572,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           subtitle: tr('كل ما تحتاجه في مكان واحد', 'Everything in one place')),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: _smallTool(context, Icons.explore_outlined,
+        Expanded(child: _smallTool(context, QooutIslamIcon('qibla-compass', color: appPalette.icon, size: 25),
             'اتجاه القبلة', 'تعرّف على اتجاه الكعبة المشرفة', () => openQiblaScreen(context))),
         const SizedBox(width: 12),
-        Expanded(child: _smallTool(context, Icons.mosque_outlined,
+        Expanded(child: _smallTool(context, QooutIslamIcon('prayer-times-mihrab', color: appPalette.icon, size: 25),
             'مواقيت الصلاة', 'اطّلع على مواقيت الصلوات', () => widget.onNavigate(3))),
       ]),
       const SizedBox(height: 12),
       Row(children: [
-        Expanded(child: _smallTool(context, Icons.radio_rounded,
+        Expanded(child: _smallTool(context, Icon(Icons.radio_rounded, color: appPalette.icon, size: 25),
             'الراديو الإسلامي', 'استمع إلى الإذاعات مباشر', () =>
                 Navigator.push(context, FastPageRoute(builder: (_) => const IslamicRadioPage())))),
         const SizedBox(width: 12),
-        Expanded(child: _smallTool(context, Icons.calendar_month_rounded,
+        Expanded(child: _smallTool(context, QooutIslamIcon('hijri-calendar', color: appPalette.icon, size: 25),
             'التقويم الهجري والميلادي', 'تابع التواريخ والأعياد والمناسبات', () =>
                 Navigator.push(context, FastPageRoute(builder: (_) => const CalendarPage())))),
       ]),
@@ -673,6 +592,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       FeatureCard(
         horizontal: true,
         icon: Icons.account_balance_wallet_outlined,
+        islamIcon: 'zakat-calculator',
+        titleStyle: _homeToolTitleStyle,
+        detailStyle: _homeToolDetailStyle,
         title: tr('حاسبة الزكاة', 'Zakat calculator'),
         detail: tr('احسب زكاة أموالك ومدخراتك', 'Calculate zakat on your savings'),
         color: const Color(0xFFF1EEE8),
@@ -694,15 +616,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(18), border: _homeCardBorder(context)),
       child: Row(children: [
-        Container(width: 46, height: 46, decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC), borderRadius: BorderRadius.circular(14)), child: Icon(Icons.library_books_outlined, color: appPalette.icon, size: 25)),
+        Container(width: 46, height: 46, decoration: BoxDecoration(color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263C30)) : const Color(0xFFE9F2EC), borderRadius: BorderRadius.circular(14)), child: Center(child: QooutIslamIcon('islamic-library', color: appPalette.icon, size: 25))),
         const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('المكتبة', 'Library'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface, fontSize: 15.5)), const SizedBox(height: 4), Text(tr('حمّل كتب الحديث واقرأها دون اتصال'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.35))])),
-        Icon(isEnglish ? Icons.chevron_right_rounded : Icons.chevron_left_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('المكتبة', 'Library'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, color: Theme.of(context).colorScheme.onSurface, fontSize: 15.5)), const SizedBox(height: 4), Text(tr('حمّل الكتب واقرأها بدون إنترنت'), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12, height: 1.35))])),
+        Icon(Icons.chevron_right_rounded, color: Theme.of(context).colorScheme.onSurfaceVariant),
       ]),
     ),
   );
 
-  Widget _smallTool(BuildContext context, IconData icon, String title, String subtitle, VoidCallback onTap) => SizedBox(
+  Widget _smallTool(BuildContext context, Widget icon, String title, String subtitle, VoidCallback onTap) => SizedBox(
     height: 112,
     child: InkWell(
       onTap: onTap,
@@ -718,7 +640,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(icon, color: appPalette.icon, size: 25),
+            icon,
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -727,10 +649,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(tr(title), maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onSurface, fontSize: 13)),
+                    style: _homeToolTitleStyle.copyWith(color: Theme.of(context).colorScheme.onSurface)),
                   const SizedBox(height: 3),
                   Text(tr(subtitle), maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 10)),
+                    style: _homeToolDetailStyle.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),

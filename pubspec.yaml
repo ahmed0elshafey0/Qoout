@@ -1,7 +1,7 @@
 name: qoout
 description: تطبيق قُوت للقرآن الكريم والأذكار والصلاة والمكتبة الإسلامية
 publish_to: 'none'
-version: 1.5.60+194
+version: 1.6.79+313
 environment:
   sdk: '>=3.3.0 <4.0.0'
 
@@ -37,6 +37,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  path_provider_platform_interface: ^2.1.3
   sqflite_common_ffi: ^2.4.7
 
 flutter:
@@ -149,11 +150,10 @@ flutter:
   assets:
     - assets/locations/
     - assets/zakat/
-    - sounds/
-    - sound/
     - assets/quran_audio/
     - assets/quran_frames/
     - assets/tafsir/download_manifest.json
+    - assets/quran/ayah_sciences_index.bin
     - assets/fonts/licenses/
     - assets/fonts/tajawal/
     - assets/fonts/cairo/
@@ -169,7 +169,10 @@ flutter:
     - assets/icons/quran_sidebar.svg
     - assets/icons/prayer_beads.svg
     - assets/icons/ayah_quran.svg
+    - assets/icons/ayah_quran_filled.svg
+    - assets/icons/prayer_beads_outline.svg
     - assets/icons/allah_names.svg
+    - assets/icons/islamicons/
     - assets/duas/duas.json
     - assets/data/ahadith.json
 

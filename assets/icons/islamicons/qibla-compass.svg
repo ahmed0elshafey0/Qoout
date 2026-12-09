@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" overflow="visible" class="islamicon islamicon-qibla-compass">
+  <circle cx="12" cy="12" r="10.25"/>
+  <path d="M10.4625 6.3625L12 3.8l1.5375 2.5625Z"/>
+  <path d="M12 19.6875V22.25"/>
+  <path d="M1.75 12h2.5625"/>
+  <path d="M19.6875 12H22.25"/>
+  <path d="M8.0794 10.1934L12 8.6688l3.9206 1.5247v4.7919L12 16.51l-3.9206 -1.5247Z"/>
+  <path d="m8.0794 10.1934l3.9206 1.5247l3.9206 -1.5247"/>
+  <path d="M12 11.7181V16.51"/>
+</svg>

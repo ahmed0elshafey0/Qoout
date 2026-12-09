@@ -1,3 +1,6 @@
+import '../qoout_svg_icons.dart';
+import '../widgets/clean_switch_theme.dart';
+import 'dart:math' as math;
 import '../quran/mushaf_page_physics.dart';
 import '../quran/page_viewport.dart';
 import '../quran/audio/audio_downloads_page.dart';
@@ -6,14 +9,18 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qcf_quran/qcf_quran.dart';
-// Emitted by the locally patched QCF pager (see apply_qcf_performance_patch.ps1).
+import '../quran/qcf_verse_text.dart';
+import '../quran/ayah_sciences_store.dart';
+import '../quran/quran_font_download.dart';
+// This helper is emitted by apply_qcf_performance_patch.ps1.
 // ignore: implementation_imports
 import 'package:qcf_quran/src/quran_pageview.dart' show QooutMushafScroll;
 
@@ -24,6 +31,7 @@ import '../quran/reader_drawer.dart';
 import '../quran/reader_palette.dart';
 import '../quran/reader_typography.dart';
 import '../tafsir/tafsir_page.dart';
+import '../tafsir/tafsir_catalog.dart';
 import '../tafsir/tafsir_downloads_page.dart';
 import '../quran/frame_image.dart';
 import '../quran/hizb_markers.dart';
@@ -32,14 +40,28 @@ import '../quran/audio/audio_models.dart';
 import '../quran/audio/audio_player_bar.dart';
 
 part 'quran_home_parts/settings_page.dart';
+part 'quran_home_parts/ayah_sciences.dart';
 part 'quran_home_parts/mushaf_widgets.dart';
 part 'quran_home_parts/index_and_search.dart';
 
 enum QuranReaderExit { home }
 
 const _quranLastPageKey = 'qoout_quran_last_page_v1';
+final _lastReadPage = ValueNotifier<int?>(null);
+ValueListenable<int?> get quranLastReadPage => _lastReadPage;
+
+Future<int?> loadQuranLastReadPage() async {
+  final prefs = await QoootPrefs.instance();
+  final savedPage = prefs.getInt(_quranLastPageKey);
+  if (savedPage != null) {
+    _lastReadPage.value ??= savedPage.clamp(1, totalPagesCount).toInt();
+  }
+  return _lastReadPage.value;
+}
 const _quranFavoritesKey = 'qoout_quran_favorite_verses_v1';
 const _quranThemeKey = 'qoout_quran_reader_theme_v1';
+const _quranPureBlackBackgroundKey = 'qoout_quran_pure_black_background_v1';
+const _quranPaperBackground = Color(0xFFF5E8CD);
 const _quranVerticalScrollKey = 'qoout_quran_reader_vertical_v1';
 const _quranVerseBookmarksKey = 'qoout_quran_verse_bookmarks_v1';
 const MethodChannel _quranShareChannel = MethodChannel('com.qoout/share');
@@ -85,8 +107,9 @@ class _QuranVerseBookmark {
     if (surah < 1 ||
         surah > 114 ||
         ayah < 1 ||
-        !_quranBookmarkPalette.containsKey(color))
+        !_quranBookmarkPalette.containsKey(color)) {
       return null;
+    }
     return _QuranVerseBookmark(
       surah: surah.toInt(),
       ayah: ayah.toInt(),
@@ -97,46 +120,10 @@ class _QuranVerseBookmark {
   String get key => '$surah:$ayah';
 }
 
-/// Standard Madani Mushaf juz starting points (surah, ayah).
-/// QCF maps these points to their page numbers, keeping page navigation
-/// consistent with the 604-page layout used by the renderer.
-const List<(int surah, int ayah)> _juzStarts = [
-  (1, 1),
-  (2, 142),
-  (2, 253),
-  (3, 93),
-  (4, 24),
-  (4, 148),
-  (5, 82),
-  (6, 111),
-  (7, 88),
-  (8, 41),
-  (9, 93),
-  (11, 6),
-  (12, 53),
-  (15, 1),
-  (17, 1),
-  (18, 75),
-  (21, 1),
-  (23, 1),
-  (25, 21),
-  (27, 56),
-  (29, 46),
-  (33, 31),
-  (36, 28),
-  (39, 32),
-  (41, 47),
-  (46, 1),
-  (51, 31),
-  (58, 1),
-  (67, 1),
-  (78, 1),
-];
-
 String _surahName(int number) =>
     isEnglish ? getSurahNameEnglish(number) : getSurahNameArabic(number);
 
-String _pageSurahLabel(int page) {
+String quranPageSurahLabel(int page) {
   final ranges = getPageData(page);
   if (ranges.isEmpty) return isEnglish ? 'Quran' : 'القرآن الكريم';
   final first = ranges.first;
@@ -155,18 +142,65 @@ class QuranHomePage extends StatefulWidget {
 class _QuranHomePageState extends State<QuranHomePage> {
   int _lastPage = 1;
   bool _loading = true;
+  bool _fontsInstalled = false;
+  bool _importingFonts = false;
+  String? _fontDownloadError;
 
   @override
   void initState() {
     super.initState();
+    QuranFontDownload.needsRepair.addListener(_repairChanged);
+    QuranFontDownload.status.addListener(_downloadChanged);
     _loadLocalState();
   }
 
-  Future<void> _loadLocalState() async {
-    final prefs = await QoootPrefs.instance();
-    if (!mounted) return;
+  void _repairChanged() {
+    if (!mounted || !QuranFontDownload.needsRepair.value) return;
     setState(() {
-      _lastPage = (prefs.getInt(_quranLastPageKey) ?? 1).clamp(1, 604).toInt();
+      _fontsInstalled = false;
+      _fontDownloadError = tr('ملفات المصحف غير مكتملة. أعد تنزيلها لإصلاحها.', 'Mushaf files are incomplete. Download them again to repair.');
+    });
+  }
+
+  void _downloadChanged() {
+    if (mounted && !_fontsInstalled &&
+        QuranFontDownload.status.value.phase == QuranFontDownloadPhase.complete) {
+      unawaited(_loadLocalState());
+    }
+  }
+
+  @override
+  void dispose() {
+    QuranFontDownload.needsRepair.removeListener(_repairChanged);
+    QuranFontDownload.status.removeListener(_downloadChanged);
+    super.dispose();
+  }
+
+  String _downloadMessage(Object error) {
+    if (error is FileSystemException) {
+      if (error.osError?.errorCode == 28) return tr('المساحة غير كافية. حرّر مساحة ثم أعد المحاولة.', 'Free up storage and retry.');
+      return tr('تعذرت قراءة ملفات المصحف أو حفظها.', 'Could not read or save the Mushaf files.');
+    }
+    if (error is FormatException) return tr('ملفات المصحف غير سليمة. أعد التنزيل.', 'Mushaf files failed verification. Download again.');
+    if (error is HttpException) return tr('تعذر الحصول على الحزمة من الخادم.', 'The download server could not provide the package.');
+    if (error is SocketException || error is TimeoutException) return tr('انقطع الاتصال أو انتهت مهلته. تحقق من الإنترنت وأعد المحاولة.', 'Connection interrupted or timed out. Check your network and retry.');
+    return tr('تعذر تجهيز ملفات المصحف. أعد المحاولة.', 'Could not prepare the Mushaf files. Please retry.');
+  }
+
+  Future<void> _loadLocalState() async {
+    final lastPage = await loadQuranLastReadPage();
+    bool installed = false;
+    try {
+      installed = await QuranFontDownload.isInstalled();
+      if (!installed) await QuranFontDownload.restoreProgress();
+    }
+    catch (error) { _fontDownloadError = _downloadMessage(error); }
+    if (!mounted) return;
+    QcfDynamicFonts.ensurePageLoaded = QuranFontDownload.loadPage;
+    QcfDynamicFonts.pageReady = QuranFontDownload.ready;
+    setState(() {
+      _lastPage = lastPage ?? 1;
+      _fontsInstalled = installed;
       _loading = false;
     });
   }
@@ -176,6 +210,7 @@ class _QuranHomePageState extends State<QuranHomePage> {
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
+    if (!_fontsInstalled) return _buildFontDownloadPrompt(context);
     // Open directly at the last page. Indexes, search, bookmarks and favorites
     // are now available from the reader's side panel instead of a landing page.
     return QuranReaderPage(
@@ -183,6 +218,137 @@ class _QuranHomePageState extends State<QuranHomePage> {
       initialDrawerTab: widget.initialDrawerTab,
     );
   }
+
+  Widget _buildFontDownloadPrompt(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('المصحف', 'Mushaf'))),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                QooutAyahIcon(size: 64, color: theme.colorScheme.primary),
+                const SizedBox(height: 18),
+                Text(tr('خطوط المصحف تحتاج إلى تنزيل', 'Download Mushaf fonts'), textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                Text(tr('نزّل خطوط الصفحات مرة واحدة لتقرأ المصحف دون إنترنت. الحجم حوالي 54 ميجابايت.', 'Download about 54 MB once to read offline.'),
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                _buildFontDownloadActions(theme),
+                TextButton(
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  child: Text(tr('لاحقًا', 'Later')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFontDownloadActions(ThemeData theme) {
+    return ValueListenableBuilder<QuranFontDownloadStatus>(
+      valueListenable: QuranFontDownload.status,
+      builder: (context, status, _) {
+        final phase = status.phase;
+        final downloading = phase == QuranFontDownloadPhase.downloading;
+        final paused = phase == QuranFontDownloadPhase.paused;
+        final failed = phase == QuranFontDownloadPhase.failed;
+        final changing = phase == QuranFontDownloadPhase.pausing ||
+            phase == QuranFontDownloadPhase.cancelling;
+        final installing = phase == QuranFontDownloadPhase.installing || _importingFonts;
+        final busy = downloading || changing || installing;
+        final message = status.error == null ? _fontDownloadError : _downloadMessage(status.error!);
+        final actionLabel = paused
+            ? tr('استكمال التنزيل', 'Resume download')
+            : message != null
+                ? tr('إعادة المحاولة', 'Retry')
+                : tr('تنزيل المصحف', 'Download Mushaf');
+        final size = (status.bytes / (1024 * 1024)).toStringAsFixed(1);
+        final total = (QuranFontDownload.archiveBytes / (1024 * 1024)).toStringAsFixed(1);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (installing) ...[
+              const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+              Text(tr('جارٍ التحقق وتجهيز الخطوط…', 'Verifying and preparing fonts…')),
+            ] else if (downloading || paused || changing || (failed && status.bytes > 0)) ...[
+              LinearProgressIndicator(value: status.progress),
+              const SizedBox(height: 8),
+              Text(tr(
+                '$size من $total ميجابايت · ${(status.progress * 100).floor()}%',
+                '$size of $total MB · ${(status.progress * 100).floor()}%',
+              )),
+              if (paused) Text(tr('التنزيل متوقف مؤقتًا', 'Download paused')),
+              if (changing) Text(phase == QuranFontDownloadPhase.pausing
+                  ? tr('جارٍ إيقاف التنزيل مؤقتًا…', 'Pausing…')
+                  : tr('جارٍ إلغاء التنزيل…', 'Cancelling…')),
+            ],
+            if (message != null && !busy) ...[
+              const SizedBox(height: 8),
+              Text(message, textAlign: TextAlign.center,
+                  style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (!busy)
+                  FilledButton.icon(
+                    onPressed: () {
+                      setState(() => _fontDownloadError = null);
+                      unawaited(QuranFontDownload.download());
+                    },
+                    icon: Icon(paused ? Icons.play_arrow_rounded : Icons.download),
+                    label: Text(actionLabel),
+                  ),
+                if (downloading)
+                  OutlinedButton.icon(
+                    onPressed: QuranFontDownload.pause,
+                    icon: const Icon(Icons.pause_rounded),
+                    label: Text(tr('إيقاف مؤقت', 'Pause')),
+                  ),
+                if (downloading || paused || (failed && status.bytes > 0))
+                  TextButton(
+                    onPressed: QuranFontDownload.cancel,
+                    child: Text(tr('إلغاء التنزيل', 'Cancel download')),
+                  ),
+              ],
+            ),
+            if (Platform.isAndroid && !busy && !paused)
+              TextButton(
+                onPressed: _importMushaf,
+                child: Text(tr('استيراد الخطوط من ملف APK قديم', 'Import fonts from an older APK')),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _importMushaf() async {
+    setState(() { _importingFonts = true; _fontDownloadError = null; });
+    try {
+      await QuranFontDownload.importApk();
+    } catch (error) {
+      if (mounted) setState(() => _fontDownloadError = tr(
+        'تعذر استيراد الخطوط. اختر ملف APK لقُوت يحتوي على خطوط المصحف وتأكد من توفر مساحة.',
+        'Import failed. Choose a Qoout APK containing the Mushaf fonts and check free storage.',
+      ));
+    } finally {
+      if (mounted) setState(() => _importingFonts = false);
+    }
+  }
+
 }
 
 class QuranReaderPage extends StatefulWidget {
@@ -201,8 +367,10 @@ class QuranReaderPage extends StatefulWidget {
 class _QuranReaderPageState extends State<QuranReaderPage>
     with WidgetsBindingObserver {
   late PageController _pageController;
+  final _landscapePageStorage = PageStorageBucket();
   bool _verticalScroll = false;
   bool _controllerVertical = false;
+  bool? _controllerLandscape;
   late int _currentPage;
   late final ValueNotifier<int> _currentPageListenable;
   late final ValueNotifier<double> _pageSliderValue;
@@ -216,6 +384,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
   bool _verseMenuOpen = false;
   Timer? _saveTimer;
   String _readerTheme = 'auto';
+  bool _pureBlackBackground = false;
   bool _busy = false;
   bool _leavingReader = false;
   Future<void> _systemUiUpdates = Future<void>.value();
@@ -278,6 +447,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
       initialPage: _currentPage - 1,
       keepPage: false,
     );
+    _schedulePageFonts();
     _audio.addListener(_onAudioChanged);
     _lastAudioVerse = _audio.active && !_audio.mukhtasarWholeSurah
         ? _audio.current : null;
@@ -301,14 +471,25 @@ class _QuranReaderPageState extends State<QuranReaderPage>
     final prefs = await QoootPrefs.instance();
     if (!mounted) return;
     final savedTheme = prefs.getString(_quranThemeKey) ?? 'auto';
-    // The old paper/sepia option was removed. Migrate existing installations
-    // to the normal light Mushaf theme without changing auto/dark preferences.
-    final normalizedTheme = savedTheme == 'sepia' ? 'light' : savedTheme;
-    if (normalizedTheme != savedTheme) {
-      await prefs.setString(_quranThemeKey, normalizedTheme);
+    final legacyBlack = savedTheme == 'black';
+    final pureBlack = legacyBlack ||
+        (prefs.getBool(_quranPureBlackBackgroundKey) ?? false);
+    setState(() {
+      _readerTheme = legacyBlack ? 'dark' : savedTheme;
+      _pureBlackBackground = pureBlack;
+    });
+    if (legacyBlack) {
+      await prefs.setBool(_quranPureBlackBackgroundKey, true);
+      await prefs.setString(_quranThemeKey, 'dark');
     }
+  }
+
+  Future<void> _setPureBlackBackground(bool enabled) async {
     if (!mounted) return;
-    setState(() => _readerTheme = normalizedTheme);
+    setState(() => _pureBlackBackground = enabled);
+    _cachedTheme = null;
+    final prefs = await QoootPrefs.instance();
+    await prefs.setBool(_quranPureBlackBackgroundKey, enabled);
   }
 
   Future<void> _loadScrollDirection() async {
@@ -324,12 +505,13 @@ class _QuranReaderPageState extends State<QuranReaderPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _audio.active)
+    if (state == AppLifecycleState.resumed && _audio.active) {
       unawaited(_audio.refreshNotifications());
+    }
   }
 
   bool get _isDarkReaderTheme =>
-      _readerTheme == 'dark' ||
+    _readerTheme == 'dark' ||
       (_readerTheme == 'auto' &&
           Theme.of(context).brightness == Brightness.dark);
 
@@ -340,31 +522,39 @@ class _QuranReaderPageState extends State<QuranReaderPage>
   // mutated, so identity comparison is sufficient).
   QcfThemeData? _cachedTheme;
   bool? _cachedThemeIsDark;
+  bool? _cachedThemeIsPaper;
+  bool? _cachedThemeIsBlack;
   Map<String, Color>? _cachedThemeBookmarks;
 
   QcfThemeData get _theme {
     final isDark = _isDarkReaderTheme;
+    final isPaper = _readerTheme == 'sepia';
+    final isBlack = isDark && _pureBlackBackground;
     final cached = _cachedTheme;
     if (cached != null &&
         _cachedThemeIsDark == isDark &&
+        _cachedThemeIsPaper == isPaper &&
+        _cachedThemeIsBlack == isBlack &&
         identical(_cachedThemeBookmarks, _bookmarkColorsByVerse)) {
       return cached;
     }
-    final built = _buildTheme(isDark);
+    final built = _buildTheme(isDark, isPaper);
     _cachedTheme = built;
     _cachedThemeIsDark = isDark;
+    _cachedThemeIsPaper = isPaper;
+    _cachedThemeIsBlack = isBlack;
     _cachedThemeBookmarks = _bookmarkColorsByVerse;
     return built;
   }
 
-  QcfThemeData _buildTheme(bool isDark) {
-    final palette = QuranReaderPalette(isDark);
+  QcfThemeData _buildTheme(bool isDark, bool isPaper) {
+    final palette = QuranReaderPalette(isDark, blackBackground: isDark && _pureBlackBackground);
     final base = QcfThemeData(
       verseTextColor: palette.text,
       verseNumberColor: palette.marker,
       basmalaColor: palette.text,
       headerTextColor: Colors.black,
-      pageBackgroundColor: palette.background,
+      pageBackgroundColor: isPaper ? _quranPaperBackground : palette.background,
       horizontalPadding: 12,
       verticalPadding: 12,
       // Keep the original frame in light mode; dark paper is transparent.
@@ -375,8 +565,9 @@ class _QuranReaderPageState extends State<QuranReaderPage>
   }
 
   Color? _verseBookmarkBackground(int surah, int ayah) {
-    if (_pressedVerse == '$surah:$ayah')
+    if (_pressedVerse == '$surah:$ayah') {
       return const Color(0xFFAD8B61).withValues(alpha: .36);
+    }
     if (_lastAudioVerse?.surah == surah && _lastAudioVerse?.ayah == ayah) {
       return _palette.accent.withValues(alpha: .17);
     }
@@ -489,12 +680,67 @@ class _QuranReaderPageState extends State<QuranReaderPage>
   Future<void> _persistLastPage(int page) async {
     final prefs = await QoootPrefs.instance();
     await prefs.setInt(_quranLastPageKey, page);
+    _lastReadPage.value ??= page;
+  }
+
+  bool _pagerMoving = false;
+
+  bool _onPagerScroll(ScrollNotification event) {
+    if (event.depth != 0) return false;
+    if (event is ScrollStartNotification) {
+      _pagerMoving = true;
+    } else if (event is ScrollEndNotification) {
+      _pagerMoving = false;
+      _schedulePageFonts();
+    }
+    return false;
+  }
+
+  int _readingDirection = 1;
+  int _fontRequest = 0;
+  bool _preparingFonts = false;
+
+  void _schedulePageFonts() {
+    _fontRequest++;
+    if (_pagerMoving || _preparingFonts) return;
+    _preparingFonts = true;
+    unawaited(_prepareNearbyFonts());
+  }
+
+  Future<void> _prepareNearbyFonts() async {
+    try {
+      while (mounted && !_pagerMoving) {
+        final request = _fontRequest;
+        final page = _currentPage;
+        final direction = _readingDirection;
+        // Let the visible page paint before spending time on another font.
+        await WidgetsBinding.instance.endOfFrame;
+        for (final offset in [0, direction, 2 * direction, -direction, 3 * direction]) {
+          if (!mounted || _pagerMoving || request != _fontRequest) break;
+          final target = page + offset;
+          if (target < 1 || target > 604 || QuranFontDownload.ready(target)) continue;
+          try {
+            await QuranFontDownload.preparePage(target);
+          } catch (_) {
+            // A visible page will retry and report a failed registration.
+            break;
+          }
+          await WidgetsBinding.instance.endOfFrame;
+        }
+        if (request == _fontRequest) break;
+      }
+    } finally {
+      _preparingFonts = false;
+    }
   }
 
   void _onPageChanged(int page) {
     if (_currentPage == page) return;
     _cancelVersePress();
+    _readingDirection = page > _currentPage ? 1 : -1;
     _currentPage = page;
+    _lastReadPage.value = page;
+    _schedulePageFonts();
     // Update only the small page labels. Rebuilding the entire reader here
     // forced QCF to recreate every verse span/gesture recognizer after each
     // swipe, which made page turns feel slow on mid-range devices.
@@ -507,7 +753,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
   }
 
   Future<void> _choosePage() async {
-    final controller = TextEditingController(text: _currentPage.toString());
+    var pageInput = _currentPage.toString();
     final palette = _palette;
     final onAccent = palette.dark ? Colors.black : Colors.white;
     final dialogTheme = Theme.of(context).copyWith(
@@ -527,22 +773,25 @@ class _QuranReaderPageState extends State<QuranReaderPage>
         surfaceTintColor: Colors.transparent,
       ),
     );
+    String? pageError;
     final page = await showDialog<int>(
       context: context,
-      builder: (dialogContext) => Theme(
+      builder: (dialogContext) => StatefulBuilder(builder: (context, updateDialog) => Theme(
         data: dialogTheme,
         child: AlertDialog(
           title: Text(
             tr('الانتقال إلى صفحة', 'Go to page'),
             style: TextStyle(color: palette.text),
           ),
-          content: TextField(
-            controller: controller,
+          content: TextFormField(
+            initialValue: pageInput,
+            onChanged: (value) => pageInput = value,
             autofocus: true,
             keyboardType: TextInputType.number,
             cursorColor: palette.accent,
             style: TextStyle(color: palette.text),
             decoration: InputDecoration(
+              errorText: pageError,
               hintText: tr('رقم الصفحة من 1 إلى 604', 'Page number 1–604'),
               hintStyle: TextStyle(color: palette.muted),
               filled: true,
@@ -567,7 +816,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                 foregroundColor: onAccent,
               ),
               onPressed: () {
-                final normalized = controller.text.trim().replaceAllMapped(
+                final normalized = pageInput.trim().replaceAllMapped(
                   RegExp('[٠-٩۰-۹]'),
                   (match) {
                     final code = match.group(0)!.codeUnitAt(0);
@@ -575,22 +824,35 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                   },
                 );
                 final value = int.tryParse(normalized);
-                if (value != null && value >= 1 && value <= 604)
+                if (value != null && value >= 1 && value <= 604) {
                   Navigator.pop(dialogContext, value);
+                } else {
+                  updateDialog(() => pageError = tr('أدخل رقم صفحة بين ١ و٦٠٤', 'Enter a page from 1 to 604'));
+                }
               },
               child: Text(tr('انتقال', 'Go')),
             ),
           ],
         ),
-      ),
+      )),
     );
-    controller.dispose();
     if (mounted && page != null) _jumpToPage(page);
   }
 
   void _jumpToPage(int page) {
-    if (page < 1 || page > totalPagesCount || !_pageController.hasClients)
+    if (page < 1 || page > totalPagesCount || !_pageController.hasClients) {
       return;
+    }
+    if (_controllerLandscape == true &&
+        (page - _currentPage).abs() == 1 &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      unawaited(_pageController.animateToPage(
+        page - 1,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      ));
+      return;
+    }
     _pageController.jumpToPage(page - 1);
     _onPageChanged(page);
     _pageSliderValue.value = page.toDouble();
@@ -616,8 +878,9 @@ class _QuranReaderPageState extends State<QuranReaderPage>
   void _cancelVersePress() {
     _versePressTimer?.cancel();
     _pendingPress = null;
-    if (!_verseMenuOpen && mounted && _pressedVerse != null)
+    if (!_verseMenuOpen && mounted && _pressedVerse != null) {
       _highlightVerse(null, null);
+    }
   }
 
   void _highlightVerse(int? surah, int? ayah) {
@@ -639,15 +902,20 @@ class _QuranReaderPageState extends State<QuranReaderPage>
       (item) => item['surah'] == surah && item['ayah'] == ayah,
     );
     final currentBookmark = _bookmarkForVerse(surah, ayah);
-    final pageBg = _theme.pageBackgroundColor;
+    final bookmarkColor = currentBookmark?.color ?? 'red';
+    final bookmarkLabel = _bookmarkColorLabel(bookmarkColor);
+    final pageBg = _palette.background;
     final textColor = _theme.verseTextColor;
-    final isDarkMushaf =
-        _readerTheme == 'dark' ||
-        (_readerTheme == 'auto' &&
-            Theme.of(context).brightness == Brightness.dark);
+    final isDarkMushaf = _isDarkReaderTheme;
     final softGold = isDarkMushaf ? const Color(0xFFD9C49A) : _quranBrandGold;
 
-    await showModalBottomSheet<void>(
+    final sciences = await AyahSciencesStore.availableFor(surah, ayah)
+        .catchError((Object error) {
+          debugPrint('Could not load ayah sciences index: $error');
+          return <AyahScience>[];
+        });
+    if (!mounted) return;
+    final openSciences = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: false,
       isScrollControlled: true,
@@ -665,7 +933,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
         child: SafeArea(
           child: Directionality(
             textDirection: TextDirection.rtl,
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -718,8 +986,9 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                           await Future<void>.delayed(
                             const Duration(milliseconds: 180),
                           );
-                          if (mounted)
+                          if (mounted) {
                             await _showVerseShareOptions(surah, ayah);
+                          }
                         },
                         icon: Icon(
                           Icons.share_rounded,
@@ -730,49 +999,77 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                     ],
                   ),
                   Divider(color: softGold.withValues(alpha: .22), height: 16),
+                  Row(children: [
+                    Expanded(child: _VerseMenuTile(
+                        compact: true,
+                        icon: currentBookmark != null
+                            ? Icons.bookmark_rounded
+                            : Icons.bookmark_border_rounded,
+                        iconColor: _quranBookmarkPalette[bookmarkColor]!,
+                        title: tr(
+                          'الفاصل ال$bookmarkLabel',
+                          '$bookmarkLabel bookmark',
+                        ),
+                        onTap: () async {
+                          if (currentBookmark != null) {
+                            await _removeVerseBookmark(currentBookmark);
+                          } else {
+                            await _saveVerseBookmark(surah, ayah, 'red');
+                          }
+                          if (sheetContext.mounted) Navigator.pop(sheetContext);
+                        },
+                      )),
+                    const SizedBox(width: 8),
+                    Expanded(child: _VerseMenuTile(
+                        compact: true,
+                        icon: Icons.bookmarks_outlined,
+                        iconColor: _readerChromeAccent,
+                        title: tr('فاصل آخر...', 'Another bookmark...'),
+                        onTap: () async {
+                          Navigator.pop(sheetContext);
+                          await Future<void>.delayed(
+                            const Duration(milliseconds: 180),
+                          );
+                          if (mounted) await _showOtherBookmarkOptions(surah, ayah);
+                        },
+                      )),
+                  ]),
+                  Row(children: [
+                    Expanded(child: _VerseMenuTile(
+                        compact: true,
+                        icon: Icons.play_arrow_rounded,
+                        islamIcon: 'tilawa',
+                        iconColor: _readerChromeAccent,
+                        title: tr('تلاوة', 'Recitation'),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _revealAudio();
+                          unawaited(_audio.start(AudioVerse(surah, ayah)));
+                        },
+                      )),
+                    const SizedBox(width: 8),
+                    Expanded(child: _VerseMenuTile(
+                        compact: true,
+                        icon: Icons.play_circle_outline_rounded,
+                        islamIcon: 'tilawa',
+                        iconColor: _readerChromeAccent,
+                        title: tr('الآية فقط', 'This ayah only'),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _revealAudio();
+                          unawaited(_audio.startSingleAyah(AudioVerse(surah, ayah)));
+                        },
+                      )),
+                  ]),
                   _VerseMenuTile(
-                    icon: currentBookmark?.color == 'red'
-                        ? Icons.bookmark_rounded
-                        : Icons.bookmark_border_rounded,
-                    iconColor: _quranBookmarkPalette['red']!,
-                    title: currentBookmark?.color == 'red'
-                        ? tr('إلغاء الفاصل الأحمر', 'Remove red bookmark')
-                        : tr('الفاصل الأحمر', 'Red bookmark'),
-                    onTap: () async {
-                      if (currentBookmark?.color == 'red') {
-                        await _removeVerseBookmark(currentBookmark!);
-                      } else {
-                        await _saveVerseBookmark(surah, ayah, 'red');
-                      }
-                      if (sheetContext.mounted) Navigator.pop(sheetContext);
-                    },
-                  ),
-                  _VerseMenuTile(
-                    icon: Icons.bookmarks_outlined,
-                    iconColor: _readerChromeAccent,
-                    title: tr('فاصل آخر...', 'Another bookmark...'),
-                    onTap: () async {
-                      Navigator.pop(sheetContext);
-                      await Future<void>.delayed(
-                        const Duration(milliseconds: 180),
-                      );
-                      if (mounted) await _showOtherBookmarkOptions(surah, ayah);
-                    },
-                  ),
-                  _VerseMenuTile(
-                    icon: Icons.play_arrow_rounded,
-                    iconColor: _readerChromeAccent,
-                    title: tr('تلاوة', 'Recitation'),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      _revealAudio();
-                      unawaited(_audio.start(AudioVerse(surah, ayah)));
-                    },
-                  ),
-                  _VerseMenuTile(
+                    compact: true,
                     icon: Icons.record_voice_over_outlined,
+                    islamIcon: 'listening',
                     iconColor: _readerChromeAccent,
-                    title: tr('المختصر الصوتي (السورة كاملة)', 'Audio Mukhtasar (full surah)'),
+                    title: tr(
+                      'المختصر الصوتي',
+                      'Audio Mukhtasar',
+                    ),
                     onTap: () {
                       Navigator.pop(sheetContext);
                       _revealAudio();
@@ -780,6 +1077,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                     },
                   ),
                   _VerseMenuTile(
+                    compact: true,
                     icon: Icons.skip_next_rounded,
                     iconColor: _readerChromeAccent,
                     title: tr('تشغيل إلى...', 'Play until...'),
@@ -794,8 +1092,19 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                       );
                     },
                   ),
+                  if (sciences.isNotEmpty)
+                    _VerseMenuTile(
+                      compact: true,
+                      icon: Icons.auto_stories_outlined,
+                      islamIcon: 'dictionary',
+                      iconColor: _readerChromeAccent,
+                      title: tr('علوم الآية', 'Ayah sciences'),
+                      onTap: () => Navigator.pop(sheetContext, true),
+                    ),
                   _VerseMenuTile(
-                    icon: Icons.menu_book_rounded,
+                    compact: true,
+                    icon: Icons.auto_stories_outlined,
+                    islamIcon: 'tafsir',
                     iconColor: _readerChromeAccent,
                     title: tr('التفسير', 'Tafsir'),
                     onTap: () async {
@@ -826,15 +1135,19 @@ class _QuranReaderPageState extends State<QuranReaderPage>
     _verseMenuOpen = false;
     _pendingPress = null;
     _highlightVerse(null, null);
+    if (openSciences == true && mounted) {
+      await _showAyahSciences(surah, ayah, sciences);
+    }
   }
 
   Future<void> _showOtherBookmarkOptions(int surah, int ayah) async {
     final current = _bookmarkForVerse(surah, ayah);
-    final pageBg = _theme.pageBackgroundColor;
+    final pageBg = _palette.background;
     final textColor = _theme.verseTextColor;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: false,
+      isScrollControlled: true,
       backgroundColor: pageBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
@@ -848,7 +1161,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
         child: SafeArea(
           child: Directionality(
             textDirection: TextDirection.rtl,
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -891,7 +1204,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
   }
 
   Future<void> _showVerseShareOptions(int surah, int ayah) async {
-    final pageBg = _theme.pageBackgroundColor;
+    final pageBg = _palette.background;
     final textColor = _theme.verseTextColor;
     final accent = _readerChromeAccent;
     final isDark = _isDarkReaderTheme;
@@ -1025,6 +1338,13 @@ class _QuranReaderPageState extends State<QuranReaderPage>
     final prefs = await QoootPrefs.instance();
     final appFont = prefs.getString('app_font_family') ?? 'Cairo';
     if (!mounted) return;
+    try {
+      await QuranFontDownload.loadPage(getPageNumber(surah, ayah));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تعذر تجهيز خط الآية للمشاركة.', 'Could not load the verse font for sharing.'))));
+      return;
+    }
+    if (!mounted) return;
     final cardKey = GlobalKey();
     final shareTheme = _theme;
     final isDark = _isDarkReaderTheme;
@@ -1110,10 +1430,11 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                                 format: ui.ImageByteFormat.png,
                               );
                               image.dispose();
-                              if (byteData == null)
+                              if (byteData == null) {
                                 throw StateError(
                                   'Could not encode share image.',
                                 );
+                              }
                               final temp = await getTemporaryDirectory();
                               final shareDirectory = Directory(
                                 '${temp.path}/qoout_share',
@@ -1126,8 +1447,9 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                                 byteData.buffer.asUint8List(),
                                 flush: true,
                               );
-                              if (dialogContext.mounted)
+                              if (dialogContext.mounted) {
                                 Navigator.pop(dialogContext);
+                              }
                               await Future<void>.delayed(
                                 const Duration(milliseconds: 120),
                               );
@@ -1143,8 +1465,9 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                                         : '',
                                   });
                             } catch (error) {
-                              if (dialogContext.mounted)
+                              if (dialogContext.mounted) {
                                 Navigator.pop(dialogContext);
+                              }
                               if (mounted) {
                                 ScaffoldMessenger.of(this.context).showSnackBar(
                                   SnackBar(
@@ -1238,15 +1561,6 @@ class _QuranReaderPageState extends State<QuranReaderPage>
       await prefs.setString(_quranFavoritesKey, jsonEncode(items));
       if (!mounted) return;
       setState(() => _readerFavorites = items);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            exists
-                ? tr('تمت إزالة الآية من المفضلة', 'Removed from favorites')
-                : tr('تمت إضافة الآية للمفضلة', 'Added to favorites'),
-          ),
-        ),
-      );
     } catch (error) {
       debugPrint('Could not update Quran favorites: $error');
     } finally {
@@ -1264,6 +1578,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
             _jumpToPage(getPageNumber(surah, 1));
           },
           initialTheme: _readerTheme,
+          initialPureBlackBackground: _pureBlackBackground,
           pageTheme: _theme,
           isDark: _isDarkReaderTheme,
           onThemeChanged: (value) {
@@ -1271,6 +1586,7 @@ class _QuranReaderPageState extends State<QuranReaderPage>
               setState(() => _readerTheme = value);
             }
           },
+          onPureBlackChanged: _setPureBlackBackground,
           onScrollChanged: _applyScrollDirection,
         ),
       ),
@@ -1301,7 +1617,6 @@ class _QuranReaderPageState extends State<QuranReaderPage>
     palette: _palette,
     currentPage: _currentPageListenable,
     isOpen: _drawerOpen,
-    juzStarts: _juzStarts,
     bookmarks: {
       for (final item in _verseBookmarks)
         item.color: (surah: item.surah, ayah: item.ayah),
@@ -1331,7 +1646,11 @@ class _QuranReaderPageState extends State<QuranReaderPage>
     onRemoveFavorite: _toggleFavorite,
   );
 
-  QuranReaderPalette get _palette => QuranReaderPalette(_isDarkReaderTheme);
+  QuranReaderPalette get _palette =>
+      QuranReaderPalette(
+        _isDarkReaderTheme,
+        blackBackground: _isDarkReaderTheme && _pureBlackBackground,
+      );
   Color get _readerChromeAccent => _palette.accent;
 
   SystemUiOverlayStyle get _readerSystemUiStyle => SystemUiOverlayStyle(
@@ -1397,11 +1716,15 @@ class _QuranReaderPageState extends State<QuranReaderPage>
     Navigator.of(context).pop<QuranReaderExit>(QuranReaderExit.home);
   }
 
-  void _handleReaderPointerDown(PointerDownEvent event) {
+  void _handleReaderPointerDown(
+    PointerDownEvent event,
+    double edgeGutter,
+    double pageWidth,
+  ) {
     if (_readerPointerId != null) return;
-    final width = MediaQuery.sizeOf(context).width;
+    final x = event.localPosition.dx;
     _readerPointerStartedAtEdge =
-        event.position.dx <= 40 || event.position.dx >= width - 40;
+        x <= edgeGutter || x >= pageWidth - edgeGutter;
     _readerPointerId = event.pointer;
     _readerPointerDownPosition = event.position;
     _readerPointerDownAt = event.timeStamp;
@@ -1443,15 +1766,69 @@ class _QuranReaderPageState extends State<QuranReaderPage>
     _readerPointerStartedAtEdge = false;
   }
 
+  Widget _buildLandscapePage(int page, Widget child) => QuranPageViewport(
+    key: PageStorageKey<int>(page),
+    page: page,
+    header: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: _buildPageHeader(page),
+    ),
+    footer: Center(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 9),
+        child: _MushafPageNumberBadge(page: page, dark: _isDarkReaderTheme),
+      ),
+    ),
+    child: child,
+  );
+
+  Widget _buildPageHeader(int page) {
+    final style = quranMetadataStyle.copyWith(
+      color: _palette.metadataText,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    );
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Text(
+              quranPageSurahLabel(page),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              _pageJuzLabel(page),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pageBg = _theme.pageBackgroundColor;
-    final textColor = _theme.verseTextColor;
-    final topInset = MediaQuery.paddingOf(context).top.clamp(MediaQuery.viewPaddingOf(context).top, double.infinity).toDouble();
-    final bottomInset = MediaQuery.paddingOf(context).bottom.clamp(MediaQuery.viewPaddingOf(context).bottom, double.infinity).toDouble();
+    final topInset = MediaQuery.paddingOf(context).top
+        .clamp(MediaQuery.viewPaddingOf(context).top, double.infinity)
+        .toDouble();
+    final bottomInset = MediaQuery.paddingOf(context).bottom
+        .clamp(MediaQuery.viewPaddingOf(context).bottom, double.infinity)
+        .toDouble();
 
-    final headerRegionHeight = (MediaQuery.textScalerOf(context).scale(14) * 1.5 + 12)
-        .clamp(36.0, double.infinity).toDouble();
+    final headerRegionHeight =
+        (MediaQuery.textScalerOf(context).scale(14) * 1.5 + 12)
+            .clamp(36.0, double.infinity)
+            .toDouble();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: _readerSystemUiStyle,
@@ -1464,414 +1841,257 @@ class _QuranReaderPageState extends State<QuranReaderPage>
           onDrawerChanged: (open) => _drawerOpen.value = open,
           drawerEnableOpenDragGesture: false,
           drawerScrimColor: Colors.black54,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Use the package author's complete Mushaf pager rather than
-              // recreating its PageView around individual QcfPage widgets. This
-              // keeps page direction, page layout, QCF font selection and gesture
-              // handling on the same implementation used by the package demo.
-              // The external controller is retained for surah/juz/page navigation
-              // and restoring the last-read position in Qoout.
-              Positioned(
-                top: topInset + headerRegionHeight, bottom: bottomInset + 58,
-                left: MediaQuery.viewPaddingOf(context).left,
-                right: MediaQuery.viewPaddingOf(context).right,
-                child: Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: _handleReaderPointerDown,
-                  onPointerMove: _handleReaderPointerMove,
-                  onPointerUp: _handleReaderPointerUp,
-                  onPointerCancel: _handleReaderPointerCancel,
-                  child: Directionality(
-                    textDirection: TextDirection.rtl,
-                    child: ColoredBox(
-                      color: pageBg,
-                      child: ValueListenableBuilder<int>(
-                        valueListenable: _currentPageListenable,
-                        builder: (context, page, _) {
-                          // Vertical browsing is portrait-only; landscape keeps
-                          // the horizontal pager with its scrolling page canvas.
-                          final vertical = _verticalScroll &&
-                              MediaQuery.orientationOf(context) ==
-                                  Orientation.portrait;
-                          QooutMushafScroll.axis =
-                              vertical ? Axis.vertical : Axis.horizontal;
-                          if (vertical != _controllerVertical) {
-                            // Changing axis recreates the PageView (ValueKey
-                            // below); give it a controller that starts on the
-                            // page currently being read.
-                            final old = _pageController;
-                            _pageController = PageController(
-                              initialPage: _currentPage - 1,
-                              keepPage: false,
-                            );
-                            _controllerVertical = vertical;
-                            WidgetsBinding.instance
-                                .addPostFrameCallback((_) => old.dispose());
-                          }
-                          return QuranPageViewport(
-                          page: page,
-                          child: PageviewQuran(
-                            key: ValueKey(vertical ? 'mushaf_v' : 'mushaf_h'),
-                            physics: const QooutResponsivePagePhysics(),
-                            controller: _pageController,
-                            initialPageNumber: _currentPage,
-                            onPageChanged: _onPageChanged,
-                            onLongPressDown: (surah, ayah, details) =>
-                                _beginVersePress(surah, ayah),
-                            onLongPressCancel: (surah, ayah) =>
-                                _cancelVersePress(),
-                            onLongPressUp: (surah, ayah) => _cancelVersePress(),
-                            onLongPress: _showVerseActions,
-                            theme: _theme,
+          body: LayoutBuilder(
+            builder: (context, bounds) {
+              final safe = MediaQuery.viewPaddingOf(context);
+              final height = bounds.maxHeight;
+              final width = bounds.maxWidth;
+              final landscape = width > height;
+              // Landscape metadata scrolls with the page. Only system insets
+              // need fixed space above and below the scroll view.
+              final topSpace = topInset + (landscape ? 0.0 : headerRegionHeight);
+              final bottomSpace = bottomInset + (landscape ? 0.0 : 58.0);
+              final reserved = topSpace + bottomSpace;
+              final reserveScale = reserved > 0
+                  ? math.min(1.0, height * .42 / reserved)
+                  : 1.0;
+              final pageTop = topSpace * reserveScale;
+              final pageBottom = bottomSpace * reserveScale;
+              final horizontalInsets = safe.left + safe.right;
+              final insetScale = horizontalInsets > 0
+                  ? math.min(1.0, width * .35 / horizontalInsets)
+                  : 1.0;
+              final left = safe.left * insetScale;
+              final right = safe.right * insetScale +
+                  (landscape ? math.min(18.0, width * .025) : 0.0);
+              final pageWidth = width - left - right;
+              final edgeGutter = math.min(40.0, pageWidth * .1);
+              final audioBarMargin = math.min(52.0, width * .13);
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  // Use the package author's complete Mushaf pager rather than
+                  // recreating its PageView around individual QcfPage widgets. This
+                  // keeps page direction, page layout, QCF font selection and gesture
+                  // handling on the same implementation used by the package demo.
+                  // The external controller is retained for surah/juz/page navigation
+                  // and restoring the last-read position in Qoout.
+                  Positioned(
+                    top: pageTop,
+                    bottom: pageBottom,
+                    left: left,
+                    right: right,
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (event) => _handleReaderPointerDown(
+                        event,
+                        edgeGutter,
+                        pageWidth,
+                      ),
+                      onPointerMove: _handleReaderPointerMove,
+                      onPointerUp: _handleReaderPointerUp,
+                      onPointerCancel: _handleReaderPointerCancel,
+                      child: Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: ColoredBox(
+                          color: pageBg,
+                          child: Builder(
+                            builder: (context) {
+                              // Vertical browsing is portrait-only; landscape keeps
+                              // the horizontal pager with its scrolling page canvas.
+                              final vertical =
+                                  !landscape &&
+                                  _verticalScroll &&
+                                  height - pageTop - pageBottom >=
+                                      pageWidth * 1.2;
+                              QooutMushafScroll.axis = vertical
+                                  ? Axis.vertical
+                                  : Axis.horizontal;
+                              final orientationChanged =
+                                  _controllerLandscape != null &&
+                                  landscape != _controllerLandscape;
+                              _controllerLandscape = landscape;
+                              if (orientationChanged ||
+                                  vertical != _controllerVertical) {
+                                // Use the current logical page when replacing
+                                // the pager, including horizontal-to-horizontal rotation.
+                                final old = _pageController;
+                                _pageController = PageController(
+                                  initialPage: _currentPage - 1,
+                                  keepPage: false,
+                                );
+                                _pagerMoving = false;
+                                _controllerVertical = vertical;
+                                WidgetsBinding.instance.addPostFrameCallback(
+                                  (_) => old.dispose(),
+                                );
+                              }
+                              final controller = _pageController;
+                              final pager = NotificationListener<ScrollNotification>(
+                                onNotification: _onPagerScroll,
+                                child: PageviewQuran(
+                                  key: ValueKey((landscape, vertical)),
+                                  physics: QooutResponsivePagePhysics(
+                                    landscape: landscape &&
+                                        !MediaQuery.disableAnimationsOf(context),
+                                  ),
+                                  controller: controller,
+                                  pageWrapper: landscape
+                                      ? _buildLandscapePage
+                                      : null,
+                                  initialPageNumber: _currentPage,
+                                  onPageChanged: (page) {
+                                    if (identical(controller, _pageController)) {
+                                      _onPageChanged(page);
+                                    }
+                                  },
+                                  onLongPressDown: (surah, ayah, details) =>
+                                      _beginVersePress(surah, ayah),
+                                  onLongPressCancel: (surah, ayah) =>
+                                      _cancelVersePress(),
+                                  onLongPressUp: (surah, ayah) =>
+                                      _cancelVersePress(),
+                                  onLongPress: _showVerseActions,
+                                  theme: _theme,
+                                ),
+                              );
+                              if (landscape) {
+                                return PageStorage(
+                                  bucket: _landscapePageStorage,
+                                  child: pager,
+                                );
+                              }
+                              return ValueListenableBuilder<int>(
+                                valueListenable: _currentPageListenable,
+                                child: pager,
+                                builder: (context, page, pager) => QuranPageViewport(
+                                  page: page,
+                                  child: pager!,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Leave the edges available to Android's back gesture.
+                  for (final atLeft in [true, false])
+                    Positioned(
+                      left: atLeft ? left : null,
+                      right: atLeft ? null : right,
+                      top: pageTop,
+                      bottom: pageBottom,
+                      width: edgeGutter,
+                      child: const AbsorbPointer(child: SizedBox.expand()),
+                    ),
+
+                  // Keep the portrait metadata in its fixed reader regions.
+                  if (!landscape)
+                    ValueListenableBuilder<bool>(
+                      valueListenable: _showReaderChromeListenable,
+                      builder: (context, showChrome, _) {
+                        if (showChrome) return const SizedBox.shrink();
+                        return Positioned(
+                          top: (topInset - 5)
+                              .clamp(0.0, double.infinity)
+                              .toDouble(),
+                          left: 14 + left,
+                          right: 14 + right,
+                          child: IgnorePointer(
+                            child: SizedBox(
+                              height:
+                                  MediaQuery.textScalerOf(context).scale(14) *
+                                  1.5,
+                              child: ValueListenableBuilder<int>(
+                                valueListenable: _currentPageListenable,
+                                builder: (context, currentPage, _) =>
+                                    _buildPageHeader(currentPage),
+                              ),
+                            ),
                           ),
                         );
-                        },
-                      ),
+                      },
                     ),
-                  ),
-                ),
-              ),
 
-              // Keep the first 40 px on each physical edge outside the Quran
-              // PageView hit region so Android's system-back edge gesture wins on
-              // the very first swipe instead of turning the Mushaf page.
-              Positioned(
-                left: 0,
-                top: topInset + 54,
-                bottom: bottomInset + 50,
-                width: 40,
-                child: const AbsorbPointer(child: SizedBox.expand()),
-              ),
-              Positioned(
-                right: 0,
-                top: topInset + 54,
-                bottom: bottomInset + 50,
-                width: 40,
-                child: const AbsorbPointer(child: SizedBox.expand()),
-              ),
-
-              // Minimal page metadata remains visible in reading mode, without a bar or frame.
-              ValueListenableBuilder<bool>(
-                valueListenable: _showReaderChromeListenable,
-                builder: (context, showChrome, _) {
-                  if (showChrome) return const SizedBox.shrink();
-                  return Positioned(
-                    top: (topInset - 5).clamp(0.0, double.infinity).toDouble(),
-                    left: 14 + MediaQuery.viewPaddingOf(context).left,
-                    right: 14 + MediaQuery.viewPaddingOf(context).right,
-                    child: IgnorePointer(
-                      child: SizedBox(
-                        height:
-                            MediaQuery.textScalerOf(context).scale(14) * 1.5,
-                        child: ValueListenableBuilder<int>(
-                          valueListenable: _currentPageListenable,
-                          builder: (context, currentPage, _) => Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  _pageSurahLabel(currentPage),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: quranMetadataStyle.copyWith(
-                                    color: _palette.metadataText,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  _pageJuzLabel(currentPage),
-                                  maxLines: 1,
-                                  style: quranMetadataStyle.copyWith(
-                                    color: _palette.metadataText,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              // Top controls are rebuilt independently from the Quran PageView.
-              ValueListenableBuilder<bool>(
-                valueListenable: _showReaderChromeListenable,
-                builder: (context, showChrome, _) => AnimatedPositioned(
-                  duration: const Duration(milliseconds: 160),
-                  curve: Curves.easeOutCubic,
-                  top: showChrome ? 0 : -(74 + topInset),
-                  left: 0,
-                  right: 0,
-                  child: IgnorePointer(
-                    ignoring: !showChrome,
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 120),
-                      opacity: showChrome ? 1 : 0,
-                      child: Material(
-                        color: _palette.toolbar,
-                        elevation: 3,
-                        child: SafeArea(
-                          bottom: false,
-                          child: SizedBox(
-                            height: 58,
-                            child: ValueListenableBuilder<int>(
-                              valueListenable: _currentPageListenable,
-                              builder: (context, currentPage, _) => Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  PositionedDirectional(
-                                    start: 2,
-                                    child: IconButton(
-                                      tooltip: tr(
-                                        'الفهارس والفواصل والمفضلة',
-                                        'Indexes, bookmarks and favorites',
-                                      ),
-                                      onPressed: () => _scaffoldKey.currentState
-                                          ?.openDrawer(),
-                                      icon: SvgPicture.asset(
-                                        'assets/icons/quran_sidebar.svg',
-                                        width: 28,
-                                        height: 28,
-                                        colorFilter: ColorFilter.mode(
-                                          _readerChromeAccent,
-                                          BlendMode.srcIn,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 104,
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          _pageSurahLabel(currentPage),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: _readerChromeAccent,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w900,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${tr('صفحة', 'Page')} $currentPage ${tr('من', 'of')} 604',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: _readerChromeAccent,
-                                            fontSize: 10,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  PositionedDirectional(
-                                    end: 2,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          tooltip: tr(
-                                            'بحث في القرآن',
-                                            'Search the Quran',
-                                          ),
-                                          onPressed: _openSearchPage,
-                                          icon: Icon(
-                                            Icons.search_rounded,
-                                            color: _readerChromeAccent,
-                                          ),
-                                        ),
-                                        IconButton(
-                                          tooltip: tr(
-                                            'إعدادات المصحف',
-                                            'Mushaf settings',
-                                          ),
-                                          onPressed: _openSettingsPage,
-                                          icon: Icon(
-                                            Icons.settings_rounded,
-                                            color: _readerChromeAccent,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              // Small Madani-style page number ornament at the bottom center.
-              ValueListenableBuilder<bool>(
-                valueListenable: _showReaderChromeListenable,
-                builder: (context, showChrome, _) {
-                  if (showChrome) return const SizedBox.shrink();
-                  return ValueListenableBuilder<int>(
-                    valueListenable: _currentPageListenable,
-                    builder: (context, currentPage, _) => Positioned(
+                  // Top controls are rebuilt independently from the Quran PageView.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _showReaderChromeListenable,
+                    builder: (context, showChrome, _) => AnimatedPositioned(
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOutCubic,
+                      top: showChrome ? 0 : -(74 + topInset),
                       left: 0,
                       right: 0,
-                      bottom: bottomInset + 9,
                       child: IgnorePointer(
-                        child: Center(
-                          child: _MushafPageNumberBadge(
-                            page: currentPage,
-                            dark: _isDarkReaderTheme,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              // Audio updates rebuild only this small overlay, never Quran text.
-              ValueListenableBuilder<bool>(
-                valueListenable: _showReaderChromeListenable,
-                builder: (context, showChrome, _) => AnimatedBuilder(
-                  animation: Listenable.merge([_audio, _pageSliderDragging, _pageSliderValue]),
-                  builder: (context, _) => Positioned(
-                    left: 52,
-                    right: 52,
-                    bottom: bottomInset + (showChrome ? 64 : 54),
-                    child: showChrome
-                        ? ValueListenableBuilder<int>(
-                            valueListenable: _currentPageListenable,
-                            builder: (context, page, _) {
-                              final dragging = _pageSliderDragging.value;
-                              final previewPage = _pageSliderValue.value.round().clamp(1, 604).toInt();
-                              final verse = _pageFirstVerse(previewPage);
-                              // The transparent player still sizes the Stack, so the preview
-                              // exactly matches both the collapsed and expanded player.
-                              return Stack(alignment: Alignment.center, children: [
-                                IgnorePointer(ignoring: dragging, child: Opacity(
-                                  opacity: dragging ? 0 : 1,
-                                  child: QuranAudioPlayerBar(
-                                    palette: _palette, pageStart: _pageFirstVerse(page)),
-                                )),
-                                if (dragging) Positioned.fill(child: Material(
-                                  color: _palette.toolbar,
-                                  elevation: 6,
-                                  borderRadius: BorderRadius.circular(20),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: Center(child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                                    child: Text('${_surahName(verse.surah)} - ${tr('الصفحة', 'Page')} $previewPage',
-                                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(color: _readerChromeAccent, fontSize: 15, fontWeight: FontWeight.bold)),
-                                  )),
-                                )),
-                              ]);
-                            },
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-              ),
-
-              // Bottom controls are also isolated from the page renderer.
-              ValueListenableBuilder<bool>(
-                valueListenable: _showReaderChromeListenable,
-                builder: (context, showChrome, _) => AnimatedPositioned(
-                  duration: const Duration(milliseconds: 160),
-                  curve: Curves.easeOutCubic,
-                  bottom: showChrome ? 0 : -(62 + bottomInset),
-                  left: 0,
-                  right: 0,
-                  child: IgnorePointer(
-                    ignoring: !showChrome,
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 120),
-                      opacity: showChrome ? 1 : 0,
-                      child: Material(
-                        color: _palette.toolbar,
-                        elevation: 3,
-                        child: SafeArea(
-                          top: false,
-                          child: SizedBox(
-                            height: 54,
-                            child: ValueListenableBuilder<int>(
-                              valueListenable: _currentPageListenable,
-                              builder: (context, currentPage, _) => Row(
-                                children: [
-                                  IconButton(
-                                    tooltip: tr(
-                                      'الصفحة السابقة',
-                                      'Previous page',
+                        ignoring: !showChrome,
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 120),
+                          opacity: showChrome ? 1 : 0,
+                          child: Material(
+                            color: _palette.toolbar,
+                            elevation: 3,
+                            child: SafeArea(
+                              bottom: false,
+                              child: SizedBox(
+                                height: 58,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    PositionedDirectional(
+                                      start: 2,
+                                      child: IconButton(
+                                        tooltip: tr(
+                                          'الفهارس والفواصل والمفضلة',
+                                          'Indexes, bookmarks and favorites',
+                                        ),
+                                        onPressed: () => _scaffoldKey
+                                            .currentState
+                                            ?.openDrawer(),
+                                        icon: SvgPicture.asset(
+                                          'assets/icons/quran_sidebar.svg',
+                                          width: 28,
+                                          height: 28,
+                                          colorFilter: ColorFilter.mode(
+                                            _readerChromeAccent,
+                                            BlendMode.srcIn,
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                    onPressed: currentPage > 1
-                                        ? () => _jumpToPage(currentPage - 1)
-                                        : null,
-                                    icon: Icon(
-                                      Icons.chevron_left_rounded,
-                                      color: _readerChromeAccent,
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: ListenableBuilder(
-                                      listenable: Listenable.merge([_pageSliderValue, _pageSliderDragging]),
-                                      builder: (context, _) {
-                                        final page = _pageSliderValue.value.round().clamp(1, 604).toInt();
-                                        final verse = _pageFirstVerse(page);
-                                        final label = '${_surahName(verse.surah)} - ${tr('الصفحة', 'Page')} $page';
-                                        return SizedBox(height: 54, child: Center(child: SliderTheme(
-                                            data: SliderTheme.of(context).copyWith(
-                                              activeTrackColor: _readerChromeAccent.withValues(alpha: .24),
-                                              inactiveTrackColor: _readerChromeAccent.withValues(alpha: .24),
-                                              thumbColor: _readerChromeAccent,
-                                              overlayColor: Colors.transparent,
-                                              tickMarkShape: SliderTickMarkShape.noTickMark,
-                                              trackHeight: 20,
-                                              thumbShape: const _MushafPageSliderThumb(),
-                                              showValueIndicator: ShowValueIndicator.never,
+                                    PositionedDirectional(
+                                      end: 2,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: tr(
+                                              'بحث في القرآن',
+                                              'Search the Quran',
                                             ),
-                                            child: Slider(
-                                              value: _pageSliderValue.value.clamp(1, 604).toDouble(),
-                                              min: 1, max: 604, divisions: 603,
-                                              semanticFormatterCallback: (_) => label,
-                                              onChangeStart: (value) {
-                                                _pageSliderValue.value = value;
-                                                _pageSliderDragging.value = true;
-                                              },
-                                              onChanged: (value) => _pageSliderValue.value = value,
-                                              onChangeEnd: (value) {
-                                                _pageSliderDragging.value = false;
-                                                _jumpToPage(value.round());
-                                              },
+                                            onPressed: _openSearchPage,
+                                            icon: Icon(
+                                              Icons.search_rounded,
+                                              color: _readerChromeAccent,
                                             ),
-                                          )));
-                                      },
+                                          ),
+                                          IconButton(
+                                            tooltip: tr(
+                                              'إعدادات المصحف',
+                                              'Mushaf settings',
+                                            ),
+                                            onPressed: _openSettingsPage,
+                                            icon: Icon(
+                                              Icons.settings_rounded,
+                                              color: _readerChromeAccent,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  IconButton(
-                                    tooltip: tr('الصفحة التالية', 'Next page'),
-                                    onPressed: currentPage < 604
-                                        ? () => _jumpToPage(currentPage + 1)
-                                        : null,
-                                    icon: Icon(
-                                      Icons.chevron_right_rounded,
-                                      color: _readerChromeAccent,
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -1879,9 +2099,253 @@ class _QuranReaderPageState extends State<QuranReaderPage>
                       ),
                     ),
                   ),
-                ),
-              ),
-            ],
+
+                  // Small Madani-style page number ornament at the bottom center.
+                  if (!landscape)
+                    ValueListenableBuilder<bool>(
+                      valueListenable: _showReaderChromeListenable,
+                      builder: (context, showChrome, _) {
+                        if (showChrome) return const SizedBox.shrink();
+                        return ValueListenableBuilder<int>(
+                          valueListenable: _currentPageListenable,
+                          builder: (context, currentPage, _) => Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: bottomInset + 9,
+                            child: IgnorePointer(
+                              child: Center(
+                                child: _MushafPageNumberBadge(
+                                  page: currentPage,
+                                  dark: _isDarkReaderTheme,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+
+                  // Audio updates rebuild only this small overlay, never Quran text.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _showReaderChromeListenable,
+                    builder: (context, showChrome, _) => AnimatedBuilder(
+                      animation: Listenable.merge([
+                        _audio,
+                        _pageSliderDragging,
+                        _pageSliderValue,
+                      ]),
+                      builder: (context, _) => Positioned(
+                        left: audioBarMargin,
+                        right: audioBarMargin,
+                        bottom: bottomInset + (showChrome ? 64 : 54),
+                        child: showChrome
+                            ? ValueListenableBuilder<int>(
+                                valueListenable: _currentPageListenable,
+                                builder: (context, page, _) {
+                                  final dragging = _pageSliderDragging.value;
+                                  final previewPage = _pageSliderValue.value
+                                      .round()
+                                      .clamp(1, 604)
+                                      .toInt();
+                                  final verse = _pageFirstVerse(previewPage);
+                                  // The transparent player still sizes the Stack, so the preview
+                                  // exactly matches both the collapsed and expanded player.
+                                  return Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      IgnorePointer(
+                                        ignoring: dragging,
+                                        child: Opacity(
+                                          opacity: dragging ? 0 : 1,
+                                          child: QuranAudioPlayerBar(
+                                            palette: _palette,
+                                            pageStart: _pageFirstVerse(page),
+                                          ),
+                                        ),
+                                      ),
+                                      if (dragging)
+                                        Positioned.fill(
+                                          child: Material(
+                                            color: _palette.toolbar,
+                                            elevation: 6,
+                                            borderRadius: BorderRadius.circular(
+                                              20,
+                                            ),
+                                            clipBehavior: Clip.antiAlias,
+                                            child: Center(
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                    ),
+                                                child: Text(
+                                                  '${_surahName(verse.surah)} - ${tr('الصفحة', 'Page')} $previewPage',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(
+                                                    color: _readerChromeAccent,
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+
+                  // Bottom controls are also isolated from the page renderer.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _showReaderChromeListenable,
+                    builder: (context, showChrome, _) => AnimatedPositioned(
+                      duration: const Duration(milliseconds: 160),
+                      curve: Curves.easeOutCubic,
+                      bottom: showChrome ? 0 : -(62 + bottomInset),
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        ignoring: !showChrome,
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 120),
+                          opacity: showChrome ? 1 : 0,
+                          child: Material(
+                            color: _palette.toolbar,
+                            elevation: 3,
+                            child: SafeArea(
+                              top: false,
+                              child: SizedBox(
+                                height: 54,
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: _currentPageListenable,
+                                  builder: (context, currentPage, _) => Row(
+                                    children: [
+                                      IconButton(
+                                        tooltip: tr(
+                                          'الصفحة السابقة',
+                                          'Previous page',
+                                        ),
+                                        onPressed: currentPage > 1
+                                            ? () => _jumpToPage(currentPage - 1)
+                                            : null,
+                                        icon: Icon(
+                                          Icons.chevron_left_rounded,
+                                          color: _readerChromeAccent,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: ListenableBuilder(
+                                          listenable: Listenable.merge([
+                                            _pageSliderValue,
+                                            _pageSliderDragging,
+                                          ]),
+                                          builder: (context, _) {
+                                            final page = _pageSliderValue.value
+                                                .round()
+                                                .clamp(1, 604)
+                                                .toInt();
+                                            final verse = _pageFirstVerse(page);
+                                            final label =
+                                                '${_surahName(verse.surah)} - ${tr('الصفحة', 'Page')} $page';
+                                            return SizedBox(
+                                              height: 54,
+                                              child: Center(
+                                                child: SliderTheme(
+                                                  data: SliderTheme.of(context)
+                                                      .copyWith(
+                                                        activeTrackColor:
+                                                            _readerChromeAccent
+                                                                .withValues(
+                                                                  alpha: .24,
+                                                                ),
+                                                        inactiveTrackColor:
+                                                            _readerChromeAccent
+                                                                .withValues(
+                                                                  alpha: .24,
+                                                                ),
+                                                        thumbColor:
+                                                            _readerChromeAccent,
+                                                        overlayColor:
+                                                            Colors.transparent,
+                                                        tickMarkShape:
+                                                            SliderTickMarkShape
+                                                                .noTickMark,
+                                                        trackHeight: 20,
+                                                        thumbShape:
+                                                            const _MushafPageSliderThumb(),
+                                                        showValueIndicator:
+                                                            ShowValueIndicator
+                                                                .never,
+                                                      ),
+                                                  child: Slider(
+                                                    value: _pageSliderValue
+                                                        .value
+                                                        .clamp(1, 604)
+                                                        .toDouble(),
+                                                    min: 1,
+                                                    max: 604,
+                                                    divisions: 603,
+                                                    semanticFormatterCallback:
+                                                        (_) => label,
+                                                    onChangeStart: (value) {
+                                                      _pageSliderValue.value =
+                                                          value;
+                                                      _pageSliderDragging
+                                                              .value =
+                                                          true;
+                                                    },
+                                                    onChanged: (value) =>
+                                                        _pageSliderValue.value =
+                                                            value,
+                                                    onChangeEnd: (value) {
+                                                      _pageSliderDragging
+                                                              .value =
+                                                          false;
+                                                      _jumpToPage(
+                                                        value.round(),
+                                                      );
+                                                    },
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: tr(
+                                          'الصفحة التالية',
+                                          'Next page',
+                                        ),
+                                        onPressed: currentPage < 604
+                                            ? () => _jumpToPage(currentPage + 1)
+                                            : null,
+                                        icon: Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: _readerChromeAccent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
         builder: (context, chromeVisible, scaffold) => PopScope<Object?>(

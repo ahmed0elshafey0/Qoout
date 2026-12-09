@@ -1,9 +1,12 @@
+import 'post_adhan_notification_policy.dart';
 import 'widgets/clean_switch_theme.dart';
 import 'spoken_reminders_page.dart';
 import 'widgets/share_apk_button.dart';
 import 'quran/audio/audio_engine.dart';
 import 'library/islamic_library.dart';
+import 'utils/calendar_day.dart';
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show DartPluginRegistrant;
@@ -13,7 +16,6 @@ import 'daily_hadith_provider.dart';
 import 'pages/asma_ul_husna_page.dart';
 import 'pages/calendar_page.dart';
 import 'dua_library.dart';
-import 'hadith_library.dart';
 import 'notification_service.dart';
 import 'app_localizations.dart';
 import 'app_ticker.dart';
@@ -30,6 +32,7 @@ import 'pages/quran_home_page.dart';
 import 'pages/tasabih_page.dart';
 import 'brand_avatar.dart';
 import 'background_reliability.dart';
+import 'widgets/settings_permission_card.dart';
 import 'fast_page_route.dart';
 import 'update_center_page.dart';
 import 'update_service.dart';
@@ -42,7 +45,8 @@ import 'widgets/qoout_floating_audio_bar.dart';
 import 'location_access.dart';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'qoout_numerals.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -73,7 +77,32 @@ part 'main_parts/manual_location.dart';
 part 'main_parts/more_settings_pages.dart';
 part 'main_parts/notification_location_pages.dart';
 
+const _followSystemAppearanceKey = 'qoout_follow_system_appearance';
 bool onboardingDone = false;
+final ValueNotifier<bool> _followSystemAppearance = ValueNotifier<bool>(true);
+bool _manualDarkMode = false;
+
+bool get _systemIsDark =>
+    WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
+
+void _applyAppAppearance() {
+  final dark = _followSystemAppearance.value ? _systemIsDark : _manualDarkMode;
+  appPalette.setDark(dark, followSystem: _followSystemAppearance.value);
+  appDarkMode.value = dark;
+}
+
+Future<void> _setFollowSystemAppearance(bool enabled) async {
+  _followSystemAppearance.value = enabled;
+  _applyAppAppearance();
+  await (await QoootPrefs.instance()).setBool(_followSystemAppearanceKey, enabled);
+}
+
+Future<void> _setManualAppAppearance(bool dark) async {
+  _manualDarkMode = dark;
+  _applyAppAppearance();
+  await (await QoootPrefs.instance()).setBool('dark_mode', dark);
+}
+
 final ValueNotifier<bool> appDarkMode = ValueNotifier<bool>(false);
 final ValueNotifier<double> appFontScale = ValueNotifier<double>(1.0);
 // Cairo is the app default; a user-selected font is restored from preferences.
@@ -85,7 +114,6 @@ const MethodChannel _qooutNotificationNavigationChannel =
 final GlobalKey<_MainShellState> _mainShellKey = GlobalKey<_MainShellState>();
 
 /// Sends a short ordinary vibration through Android's native vibrator service.
-/// No touch-haptics fallback is used, so test results reflect the real vibrator.
 Future<bool> _sendQooutHaptic(String event) async {
   if (!appHapticsEnabled.value) return false;
 
@@ -122,10 +150,11 @@ Future<void> notificationSchedulerMain() async {
   // The background engine is created by ScheduleRefreshService with manual
   // native plugin registration; Dart-side plugin implementations (for example
   // shared_preferences) must be registered explicitly in this entry point.
-  DartPluginRegistrant.ensureInitialized();
   WidgetsFlutterBinding.ensureInitialized();
   var success = false;
+  String? failure;
   try {
+    DartPluginRegistrant.ensureInitialized();
     final prefs = await QoootPrefs.instance();
     await prefs.reload();
     appLanguage.value = prefs.getString('app_language') ?? 'ar';
@@ -136,9 +165,10 @@ Future<void> notificationSchedulerMain() async {
     await FloatingAdhkarService.rescheduleIfNeeded();
     success = true;
   } catch (error, stack) {
+    failure = error.toString();
     debugPrint('Background schedule refresh failed: $error\n$stack');
   } finally {
-    await const MethodChannel('com.qoout/schedule_refresh').invokeMethod<void>('finished', success);
+    await const MethodChannel('com.qoout/schedule_refresh').invokeMethod<void>('finished', {'success': success, 'error': failure});
   }
 }
 
@@ -159,10 +189,17 @@ Future<void> main() async {
     await prefs.remove('qoout_profile_name');
     await prefs.remove('qoout_profile_image_path');
   }
-  await appPalette.load();
-  appDarkMode.value = prefs.getBool('dark_mode') ?? false;
+  _followSystemAppearance.value = prefs.getBool(_followSystemAppearanceKey) ?? true;
+  _manualDarkMode = prefs.getBool('dark_mode') ?? false;
+  final effectiveDark = _followSystemAppearance.value ? _systemIsDark : _manualDarkMode;
+  await appPalette.load(
+    darkMode: effectiveDark,
+    followSystem: _followSystemAppearance.value,
+  );
+  appDarkMode.value = effectiveDark;
   appHapticsEnabled.value = prefs.getBool('qoout_haptics_enabled') ?? true;
   appFontScale.value = prefs.getDouble('font_scale') ?? 1.0;
+  qooutIndicNumerals.value = prefs.getBool(qooutIndicNumeralsKey) ?? false;
   const supportedFontFamilies = {
     'Roboto', 'TS Hiba', 'Amiri', 'NotoNaskhArabic', 'Tajawal', 'Cairo',
     'IBMPlexSansArabic', 'ReadexPro', 'Alexandria', 'Almarai', 'ElMessiri',

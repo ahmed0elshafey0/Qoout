@@ -70,7 +70,7 @@ class QooutUpdateManifest {
 
     final apkUrl = requiredString('apkUrl');
     final parsedApkUrl = Uri.tryParse(apkUrl);
-    if (parsedApkUrl == null || parsedApkUrl.scheme != 'https') {
+    if (parsedApkUrl == null || parsedApkUrl.scheme != 'https' || parsedApkUrl.host.isEmpty) {
       throw const FormatException('apkUrl must be a valid HTTPS URL.');
     }
 
@@ -305,9 +305,11 @@ class QooutUpdateService {
   Future<QooutBackgroundDownloadSnapshot> _startBackgroundApkDownload(
     QooutUpdateManifest manifest,
   ) async {
-    if (manifest.apkSha256 == null)
+    if (manifest.apkSha256 == null) {
       throw const FormatException('Missing APK integrity hash.');
+    }
     final prefs = await QoootPrefs.instance();
+    await prefs.reload();
     final oldId = prefs.getInt(_backgroundDownloadIdKey);
     final oldVersion = prefs.getInt(_backgroundVersionKey);
 
@@ -345,6 +347,7 @@ class QooutUpdateService {
       } catch (_) {}
     }
 
+    await prefs.setString('qoout_download_expected_sha256', manifest.apkSha256!);
     final response = await _channel.invokeMapMethod<String, dynamic>(
       'controlledUpdate',
       {
@@ -355,8 +358,9 @@ class QooutUpdateService {
         'description': 'يستمر تنزيل التحديث في الخلفية حتى عند مغادرة التطبيق.',
       },
     );
-    if (response == null)
+    if (response == null) {
       throw StateError('Android did not start the background download.');
+    }
     final downloadId = (response['downloadId'] as num?)?.toInt();
     final filePath = response['filePath'] as String?;
     if (downloadId == null || filePath == null || filePath.isEmpty) {
@@ -384,6 +388,7 @@ class QooutUpdateService {
     QooutUpdateManifest? manifest,
   }) async {
     final prefs = await QoootPrefs.instance();
+    await prefs.reload();
     final downloadId = prefs.getInt(_backgroundDownloadIdKey);
     final versionCode = prefs.getInt(_backgroundVersionKey);
     final filePath = prefs.getString(_backgroundPathKey);
@@ -496,10 +501,15 @@ class QooutUpdateService {
   Future<void> controlDownload(String action) async {
     final prefs = await QoootPrefs.instance();
     final id = prefs.getInt(_backgroundDownloadIdKey);
-    if (id != -84 && action != 'cancel')
+    if (id != null && id != -84 && action == 'cancel') {
+      await _channel.invokeMethod<int>('removeBackgroundApkDownload', {'downloadId': id});
+      return;
+    }
+    if (id != -84 && action != 'cancel') {
       throw StateError(
-        'التنزيل بدأ بإصدار قديم؛ ألغِه وابدأ تنزيلًا جديدًا لاستخدام الإيقاف المؤقت.',
+        'يتولى النظام هذا التنزيل في الخلفية. يمكنك إلغاؤه وبدء تنزيل يدوي للتحكم في الإيقاف المؤقت.',
       );
+    }
     await _channel.invokeMethod('controlledUpdate', {'action': action});
   }
 
@@ -577,8 +587,9 @@ class QooutUpdateService {
     QooutDownloadedApk apk,
     int targetVersionCode,
   ) async {
-    if (!Platform.isAndroid)
+    if (!Platform.isAndroid) {
       throw UnsupportedError('APK installation is supported on Android only.');
+    }
     await markInstallerPending(apk.filePath, targetVersionCode);
     try {
       final launched = await _channel.invokeMethod<bool>('installApk', {

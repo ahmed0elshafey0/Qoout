@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'qoout_numerals.dart';
 
 import 'app_localizations.dart';
 import 'notification_service.dart';
@@ -171,21 +172,6 @@ class _PrayerOffsetsPageState extends State<PrayerOffsetsPage> {
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          Container(
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: .08),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Text(
-              tr(
-                'تُحسب مواقيت الصلاة أولًا من إحداثيات GPS وطريقة الحساب الحالية. عدّل الصلاة باستخدام + أو −، ثم اضغط زر الحفظ بجوارها. سيتم حفظ هذه الصلاة وحدها وتحديث تنبيهاتها فقط دون إعادة حفظ بقية الصلوات.',
-                'Prayer times are first calculated from GPS coordinates and the current calculation method. Adjust a prayer with + or −, then tap its save button. Only that prayer and its alerts will be updated.',
-              ),
-              style: TextStyle(height: 1.6, color: colors.onSurface),
-            ),
-          ),
-          const SizedBox(height: 14),
           Card(
             elevation: 0,
             shape: RoundedRectangleBorder(
@@ -203,7 +189,7 @@ class _PrayerOffsetsPageState extends State<PrayerOffsetsPage> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<int>(
-                  value: _globalValue,
+                  initialValue: _globalValue,
                   decoration: InputDecoration(
                     labelText: tr('تقديم أو تأخير ساعة', 'Move times by one hour'),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 
 /// Shared guided-dhikr geometry. Header and controls are the only variable slots.
 class DhikrReaderLayout extends StatelessWidget {
@@ -42,7 +43,7 @@ class DhikrReaderLayout extends StatelessWidget {
           SizedBox(height: 48, child: controls),
         ]),
       ));
-      return height > viewport.maxHeight ? SingleChildScrollView(key: ValueKey(text), primary: false, child: body) : body;
+      return height > viewport.maxHeight ? SingleChildScrollView(primary: false, child: body) : body;
     }),
   );
 }

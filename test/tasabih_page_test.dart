@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../lib/app_localizations.dart';
-import '../lib/data/tasabih.dart';
-import '../lib/pages/tasabih_page.dart';
-import '../lib/tasbih_counter_store.dart';
+import 'package:qoout/app_localizations.dart';
+import 'package:qoout/data/tasabih.dart';
+import 'package:qoout/pages/tasabih_page.dart';
+import 'package:qoout/tasbih_counter_store.dart';
 
 void main() {
   testWidgets('session and lifetime resets are independent and a new session starts at zero', (tester) async {

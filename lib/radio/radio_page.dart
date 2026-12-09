@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
+import '../qoout_svg_icons.dart';
 import '../app_localizations.dart';
 import '../app_palette.dart';
 import '../quran/audio/audio_engine.dart';
@@ -9,31 +11,15 @@ import 'radio_catalog.dart';
 import '../widgets/qoout_floating_audio_bar.dart';
 import '../pages/quran_home_page.dart';
 
-/// MP3Quran does not provide category metadata, so this landing page groups
-/// stations by name and keeps an all-stations live section at the very top.
-class IslamicRadioPage extends StatefulWidget {
-  /// An optional catalogue future allows the screen to be tested without
-  /// networking or starting the audio service on older Android devices.
-  const IslamicRadioPage({super.key, this.stationsFuture});
+typedef RadioStationLoader = Future<List<IslamicRadioStation>> Function({
+  required bool refresh,
+});
 
-  final Future<List<IslamicRadioStation>>? stationsFuture;
+/// The landing page lists the browsing sections without fetching stations.
+class IslamicRadioPage extends StatelessWidget {
+  const IslamicRadioPage({super.key, this.loadStations});
 
-  @override
-  State<IslamicRadioPage> createState() => _IslamicRadioPageState();
-}
-
-class _IslamicRadioPageState extends State<IslamicRadioPage> {
-  late Future<List<IslamicRadioStation>> _stations;
-
-  @override
-  void initState() {
-    super.initState();
-    _stations = widget.stationsFuture ?? IslamicRadioCatalog.load();
-  }
-
-  void _refresh() => setState(() {
-    _stations = IslamicRadioCatalog.load(refresh: true);
-  });
+  final RadioStationLoader? loadStations;
 
   @override
   Widget build(BuildContext context) {
@@ -41,124 +27,74 @@ class _IslamicRadioPageState extends State<IslamicRadioPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(isEnglish ? 'Islamic radio' : 'الراديو الإسلامي'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: isEnglish ? 'Refresh stations' : 'تحديث الإذاعات',
-            onPressed: _refresh,
-          ),
-        ],
       ),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          RefreshIndicator(
-            onRefresh: () async {
-              _refresh();
-              try {
-                await _stations;
-              } catch (_) {
-                // FutureBuilder will show the retry action.
-              }
-            },
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isEnglish ? 'Choose a radio section' : 'اختر قسم الإذاعات',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          isEnglish
-                              ? 'Listen to radio stations over the internet'
-                              : 'استمع إلى محطات الراديو عبر الانترنت',
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
+          CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isEnglish ? 'Choose a radio section' : 'اختر قسم الإذاعات',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        isEnglish
+                            ? 'Listen to radio stations over the internet'
+                            : 'استمع إلى محطات الراديو عبر الانترنت',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
                   ),
                 ),
-                // This standalone Cairo station remains available even when
-                // MP3Quran's category catalogue is still loading or fails.
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  sliver: SliverToBoxAdapter(
-                    child: _EgyptianQuranRadioCard(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const RadioPlayerDetailsPage(
-                            station: egyptianQuranRadioStation,
-                          ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                sliver: SliverToBoxAdapter(
+                  child: _EgyptianQuranRadioCard(
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const RadioPlayerDetailsPage(
+                          station: egyptianQuranRadioStation,
                         ),
                       ),
                     ),
                   ),
                 ),
-                SliverToBoxAdapter(
-                  child: FutureBuilder<List<IslamicRadioStation>>(
-                    future: _stations,
-                    builder: (context, snapshot) {
-                      if (snapshot.connectionState != ConnectionState.done) {
-                        return const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 25),
-                          child: Center(child: CircularProgressIndicator()),
-                        );
-                      }
-                      if (snapshot.hasError) {
-                        return _RadioLoadError(onRetry: _refresh);
-                      }
-                      final stations = snapshot.data ?? const <IslamicRadioStation>[];
-                      final categories = RadioCategory.values
-                          .where((category) =>
-                              stationsInRadioCategory(stations, category).isNotEmpty)
-                          .toList();
-                      // Only four category tiles; shrinkWrap allows a single
-                      // scroll surface with the featured station above them.
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                        child: GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                            childAspectRatio: 1,
-                          ),
-                          itemCount: categories.length,
-                          itemBuilder: (context, index) {
-                            final category = categories[index];
-                            final count =
-                                stationsInRadioCategory(stations, category).length;
-                            return _RadioCategoryCard(
-                              category: category,
-                              count: count,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => RadioStationsPage(
-                                    category: category,
-                                    stations: stations,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      );
-                    },
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
                   ),
+                  delegate: SliverChildListDelegate.fixed([
+                    for (final category in RadioCategory.values)
+                      _RadioCategoryCard(
+                        category: category,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => RadioStationsPage(
+                              category: category,
+                              loadStations: loadStations,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ]),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           Positioned(
             left: 0,
@@ -234,7 +170,7 @@ class _EgyptianQuranRadioCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(Icons.chevron_left_rounded, color: accent),
+              Icon(Icons.chevron_right_rounded, color: accent),
             ],
           ),
         ),
@@ -246,20 +182,18 @@ class _EgyptianQuranRadioCard extends StatelessWidget {
 class _RadioCategoryCard extends StatelessWidget {
   const _RadioCategoryCard({
     required this.category,
-    required this.count,
     required this.onTap,
   });
 
   final RadioCategory category;
-  final int count;
   final VoidCallback onTap;
 
-  IconData get _icon => switch (category) {
-        RadioCategory.live => Icons.sensors_rounded,
-        RadioCategory.quran => Icons.menu_book_rounded,
-        RadioCategory.readers => Icons.record_voice_over_rounded,
-        RadioCategory.knowledge => Icons.auto_stories_rounded,
-      };
+  Widget _buildIcon(Color color) => switch (category) {
+    RadioCategory.live => Icon(Icons.sensors_rounded, color: color, size: 29),
+    RadioCategory.quran => QooutAyahIcon(color: color, size: 29),
+    RadioCategory.readers => Icon(Icons.record_voice_over_rounded, color: color, size: 29),
+    RadioCategory.knowledge => QooutIslamIcon('tafsir', color: color, size: 29),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -287,7 +221,7 @@ class _RadioCategoryCard extends StatelessWidget {
                   color: accent.withValues(alpha: .11),
                   borderRadius: BorderRadius.circular(17),
                 ),
-                child: Icon(_icon, color: accent, size: 29),
+                child: Center(child: _buildIcon(accent)),
               ),
               const Spacer(),
               Text(
@@ -295,11 +229,6 @@ class _RadioCategoryCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isEnglish ? '$count stations' : '$count إذاعة',
-                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
               ),
             ],
           ),
@@ -315,11 +244,13 @@ class RadioStationsPage extends StatefulWidget {
   const RadioStationsPage({
     super.key,
     required this.category,
-    required this.stations,
+    this.stations,
+    this.loadStations,
   });
 
   final RadioCategory category;
-  final List<IslamicRadioStation> stations;
+  final List<IslamicRadioStation>? stations;
+  final RadioStationLoader? loadStations;
 
   @override
   State<RadioStationsPage> createState() => _RadioStationsPageState();
@@ -327,12 +258,24 @@ class RadioStationsPage extends StatefulWidget {
 
 class _RadioStationsPageState extends State<RadioStationsPage> {
   final TextEditingController _search = TextEditingController();
+  late Future<List<IslamicRadioStation>> _stations;
 
   @override
   void initState() {
     super.initState();
     _search.addListener(_rebuild);
+    _stations = _load();
   }
+
+  Future<List<IslamicRadioStation>> _load({bool refresh = false}) async {
+    final supplied = widget.stations;
+    if (supplied != null) return supplied;
+    return (widget.loadStations ?? IslamicRadioCatalog.load)(refresh: refresh);
+  }
+
+  void _refresh() => setState(() {
+    _stations = _load(refresh: true);
+  });
 
   void _rebuild() {
     if (mounted) setState(() {});
@@ -348,94 +291,54 @@ class _RadioStationsPageState extends State<RadioStationsPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final audio = QuranAudioController.instance;
-    final query = _search.text.toLowerCase().trim();
-    final filtered = stationsInRadioCategory(widget.stations, widget.category)
-        .where((station) => station.name.toLowerCase().contains(query))
-        .toList();
     return Scaffold(
-      appBar: AppBar(title: Text(isEnglish ? widget.category.titleEn : widget.category.titleAr)),
+      appBar: AppBar(
+        title: Text(isEnglish ? widget.category.titleEn : widget.category.titleAr),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: isEnglish ? 'Refresh stations' : 'تحديث الإذاعات',
+            onPressed: _refresh,
+          ),
+        ],
+      ),
       body: Stack(
         fit: StackFit.expand,
         children: [
           SafeArea(
             child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: TextField(
-                controller: _search,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  hintText: isEnglish ? 'Search stations' : 'ابحث عن إذاعة أو قارئ',
-                  filled: true,
-                  fillColor: colorScheme.surface,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-                  isDense: true,
-                ),
-              ),
-            ),
-            Expanded(
-              child: filtered.isEmpty
-                  ? Center(child: Text(isEnglish ? 'No stations found' : 'لا توجد إذاعات مطابقة'))
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(12, 2, 12, 96),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final station = filtered[index];
-                        return AnimatedBuilder(
-                          animation: audio,
-                          builder: (context, _) {
-                            final selected = audio.radioActive &&
-                                audio.radioStreamUrl == station.url;
-                            return Material(
-                              color: colorScheme.surface,
-                              borderRadius: BorderRadius.circular(17),
-                              child: ListTile(
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(17),
-                                  side: BorderSide(
-                                    color: selected
-                                        ? appPalette.icon.withValues(alpha: .5)
-                                        : colorScheme.outlineVariant.withValues(alpha: .32),
-                                  ),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                                leading: Icon(
-                                  selected && audio.playing
-                                      ? Icons.graphic_eq_rounded
-                                      : Icons.radio_rounded,
-                                  color: appPalette.icon,
-                                ),
-                                title: Text(
-                                  station.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                                subtitle: Text(
-                                  selected && audio.playing
-                                      ? (isEnglish ? 'Playing now' : 'تعمل الآن')
-                                      : (isEnglish ? 'Live radio' : 'إذاعة مباشرة'),
-                                  style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
-                                ),
-                                trailing: Icon(Icons.chevron_left_rounded, color: appPalette.icon),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => RadioPlayerDetailsPage(station: station),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      },
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: TextField(
+                    controller: _search,
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      hintText: isEnglish ? 'Search stations' : 'ابحث عن إذاعة أو قارئ',
+                      filled: true,
+                      fillColor: colorScheme.surface,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                      isDense: true,
                     ),
+                  ),
+                ),
+                Expanded(
+                  child: FutureBuilder<List<IslamicRadioStation>>(
+                    future: _stations,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (snapshot.hasError) return _RadioLoadError(onRetry: _refresh);
+                      return _stationsList(
+                        context, snapshot.data ?? const <IslamicRadioStation>[],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
           Positioned(
             left: 0,
             right: 0,
@@ -445,6 +348,72 @@ class _RadioStationsPageState extends State<RadioStationsPage> {
         ],
       ),
     );
+  }
+
+  Widget _stationsList(BuildContext context, List<IslamicRadioStation> stations) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final audio = QuranAudioController.instance;
+    final query = _search.text.toLowerCase().trim();
+    final categoryStations = stationsInRadioCategory(stations, widget.category);
+    final filtered = categoryStations
+        .where((station) => station.name.toLowerCase().contains(query))
+        .toList();
+    return filtered.isEmpty
+      ? Center(child: Text(isEnglish ? 'No stations found' : 'لا توجد إذاعات مطابقة'))
+      : ListView.separated(
+          padding: const EdgeInsets.fromLTRB(12, 2, 12, 96),
+          itemCount: filtered.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final station = filtered[index];
+            return AnimatedBuilder(
+              animation: audio,
+              builder: (context, _) {
+                final selected = audio.radioActive &&
+                    audio.radioStreamUrl == station.url;
+                return Material(
+                  color: colorScheme.surface,
+                  borderRadius: BorderRadius.circular(17),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(17),
+                      side: BorderSide(
+                        color: selected
+                            ? appPalette.icon.withValues(alpha: .5)
+                            : colorScheme.outlineVariant.withValues(alpha: .32),
+                      ),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                    leading: Icon(
+                      selected && audio.playing
+                          ? Icons.graphic_eq_rounded
+                          : Icons.radio_rounded,
+                      color: appPalette.icon,
+                    ),
+                    title: Text(
+                      station.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      selected && audio.playing
+                          ? (isEnglish ? 'Playing now' : 'تعمل الآن')
+                          : (isEnglish ? 'Live radio' : 'إذاعة مباشرة'),
+                      style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
+                    ),
+                    trailing: Icon(Icons.chevron_right_rounded, color: appPalette.icon),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => RadioPlayerDetailsPage(station: station),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
   }
 }
 
@@ -598,12 +567,15 @@ class _RadioPlayerDetailsPageState extends State<RadioPlayerDetailsPage>
     final active = _isPlaying;
     final loading = _selected && _audio.loading;
     final error = _selected ? _audio.error : null;
+    final nearLive = active && !loading && error == null && !_audio.radioMayBeBehind;
     final status = error != null
         ? error
         : loading
             ? (isEnglish ? 'Connecting to radio…' : 'جارِ الاتصال بالإذاعة…')
             : active
-                ? (isEnglish ? 'Live · playing' : 'بث مباشر • جارِ التشغيل')
+                ? (_audio.radioMayBeBehind
+                    ? (isEnglish ? 'Playing · may be behind live' : 'جارِ التشغيل · قد تكون متأخرًا عن البث')
+                    : (isEnglish ? 'Near live' : 'قريب من البث المباشر'))
                 : _selected
                     ? (isEnglish ? 'Paused' : 'متوقف مؤقتًا')
                     : (isEnglish ? 'Tap Play to start live radio' : 'اضغط تشغيل لبدء البث');
@@ -652,14 +624,37 @@ class _RadioPlayerDetailsPageState extends State<RadioPlayerDetailsPage>
                             ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        status,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: error == null ? scheme.onSurfaceVariant : scheme.error,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (nearLive) ...[
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0xFFFF4D55),
+                                shape: BoxShape.circle,
+                              ),
+                              child: SizedBox.square(dimension: 8),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              status,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: error == null ? scheme.onSurfaceVariant : scheme.error,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
+                      if (_selected && !loading)
+                        TextButton.icon(
+                          onPressed: () => unawaited(_audio.syncRadioToLive()),
+                          icon: const Icon(Icons.sync_rounded),
+                          label: Text(isEnglish ? 'Go live' : 'الرجوع للمباشر'),
+                        ),
                       const SizedBox(height: 5),
                       Text(
                         widget.station.url == egyptianQuranRadioStation.url

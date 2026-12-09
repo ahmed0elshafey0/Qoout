@@ -2,10 +2,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../lib/quran/reader_palette.dart';
-import '../lib/tafsir/tafsir_catalog.dart';
-import '../lib/tafsir/tafsir_downloads_page.dart';
-import '../lib/tafsir/tafsir_store.dart';
+import 'package:qoout/quran/reader_palette.dart';
+import 'package:qoout/tafsir/tafsir_catalog.dart';
+import 'package:qoout/tafsir/tafsir_downloads_page.dart';
+import 'package:qoout/tafsir/tafsir_store.dart';
 
 void main() {
   for (final dark in [false, true]) {

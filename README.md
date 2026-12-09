@@ -1,22 +1,53 @@
-## 🚀 Welcome to Qoout App (قُوت) - First Stable Release
+# قُوت — Qoout 1.6.79+313
 
-We are excited to announce the first stable release of the **Qoout** app! This version brings a highly optimized, buttery-smooth Islamic app experience, featuring precise Othmani script rendering, accurate prayer times, and an offline Islamic library.
+تطبيق Flutter وAndroid للقرآن والأذكار والصلاة والمكتبة الإسلامية.
 
-### ✨ Key Features in this Release:
-* **📖 The Holy Quran:** Full Quran reading experience using authentic King Fahd Complex (QCF) fonts.
-* **🎨 Adaptive Themes:** Intelligent Dark/Light mode support with beautiful dynamic colors (Gold/Orange verse markers and crisp White/Black text).
-* **🕌 Prayer Times & Azan:** Accurate geo-based prayer times with reliable background Azan notifications.
-* **📚 Islamic Library:** Built-in module to download and read Islamic books offline.
+## ويدجت مواقيت الصلاة والموقع
 
-### 🛠️ Performance & Technical Optimizations:
-This release includes heavy engineering to ensure the app runs flawlessly on all devices:
-* **Zero Verse Overlap:** Implemented the Skoon-compatible "Single TextSpan" method with zero-width non-joiners (`\u200A`) to completely prevent complex QCF fonts from overlapping.
-* **Memory Leak Fixed:** Upgraded the rendering engine to properly dispose of `GestureRecognizer` instances per Ayah, preventing crashes during long reading sessions.
-* **Silky Smooth Swiping:** Removed nested scrolling conflicts and enforced `pageSnapping` for immediate, lag-free page turns.
-* **Responsive Layout:** Added a dynamic 1.2 cm top clearance for the Mushaf view to perfectly adapt to different screen sizes.
+- بعد تثبيت التحديث، افتح قُوت مرة واحدة لتهيئة مواقيت الويدجت. اضغط مطولًا على شاشة Android الرئيسية ثم أضف **قُوت - مواقيت الصلاة**.
+- حجم الويدجت الافتراضي ٤×٢ عند إضافتها، ويمكن تكبيرها حسب مشغّل الشاشة الرئيسية.
+- ارتفاع شريط العدّاد 45dp بحواف نصف قطرها 12dp. يعرض ويدجت المواقيت نصوصه مباشرة بخط أندرويد. يتمركز العدّاد رأسيًا في الشريط وبنفس حجم اسم الصلاة (16sp). العدّاد بالأرقام «ساعات:دقائق»، ويصبح الشريط أحمر عند دخول مدة اقتراب الصلاة المحفوظة. الضحى معروض بعد الشروق بـ20 دقيقة، وأوقات الليل محسوبة من المغرب إلى فجر اليوم التالي.
+- في **المزيد ← إعدادات الموقع** يمكنك اختيار الدولة ثم المنطقة من القائمة المضمّنة دون إنترنت. يستمر حساب المواقيت من آخر إحداثيات محفوظة عند تعذّر تحديث الموقع. عند توفر إشارة GPS يمكن الحصول على الإحداثيات دون اتصال؛ عند تعذّر معرفة اسم المدينة تظهر الإحداثيات.
 
-### 📦 Installation
-1. Download the `app-release.apk` file attached below under **Assets**.
-2. Open the downloaded file on your Android device.
-3. If prompted, allow your device to "Install unknown apps" from your browser or file manager.
-4. Install and enjoy the app!
+## المظهر
+
+يجمع كارت **المظهر** اتباع مظهر الهاتف، والاختيار اليدوي بين الفاتح والداكن عند إيقاف الاتباع، والألوان المميزة. لكل وضع إعداد مستقل. الخياران الجاهزان هما الأخضر والأزرق (#346782). يبدأ المظهر الداكن بالأزرق عند غياب اختيار محفوظ. ينتقل اختيار السماوي الجاهز السابق إلى الأزرق، والسماوي (#00B8B8) متاح ضمن الألوان المخصصة للداكن. يتحول اختيار الذهبي القديم إلى الأزرق. شعار قُوت في الرئيسية أبيض، وخلفيته تتبع لون الأيقونات. يظهر **لون مخصص** بجانب اللونين الافتراضيين في السطر نفسه. يعرض عشر درجات مقترحة للمظهر الحالي. من **اختيار لون آخر** يمكنك ضبط درجة اللون والتشبّع والإضاءة أو إدخال رمز HEX.
+
+كارت مواقيت الصلاة يتلوّن حسب المظهر. أيقونة قُوت في مشغّل أندرويد تستخدم الألوان الافتراضية والمقترحة، أو أقرب درجة متوفرة للون HEX. ظهور الأيقونة الجديدة يعتمد على تحديث مشغّل الشاشة الرئيسية.
+
+## شكل الأرقام
+
+من **المزيد ← الإعدادات ← شكل الأرقام**، اختر الأرقام العربية «123» أو الهندية «١٢٣». الاختيار الافتراضي «123»، ويتطبّق على النصوص التي يعرضها التطبيق وويدجتاته. أرقام الآيات المرسومة ضمن خط المصحف وعناصر النظام تحتفظ بطريقة عرضها الأصلية.
+
+## الأذكار العامة
+
+فعّل **الأذكار العامة** من صفحة الإشعارات في Android. يظهر تحتها خيار **نطق الذكر في الإشعار**. عند تفعيله يُشغّل التطبيق تسجيل الذكر المرفق بالإشعار. عند إغلاقه يستخدم الإشعار العادي. يبدأ الخيار مغلقًا. يعمل تبديل النطق على المواعيد المجدولة في هذا الإصدار. افتح التطبيق مرة بعد تثبيت التحديث لتحديث قائمة الأذكار القديمة.
+
+تستخدم الأذكار العامة 11 ذكرًا، وتستمر وفق فترة التنبيهات المحددة ووقت الهدوء حول الصلاة. إذا غاب ملف الذكر، يظهر الإشعار العادي.
+
+## تنزيل ملفات الصوت
+
+تُنزّل حزمة الأذان والإقامة والتذكيرات تلقائيًا في الخلفية عند وجود اتصال بالإنترنت، ويمكن بدء التنزيل من بطاقة الإعدادات في شاشتي الأذان والإشعارات. تُستخدم الملفات المحفوظة من الإصدار الانتقالي 1.6.47 مباشرة، وكذلك تسجيلات الإشعارات التي حفظتها نسخ أقدم. عند غياب بعض التسجيلات، تُنزّل الحزمة وتُحفظ التسجيلات الناقصة فقط.
+
+## بناء Android على Windows
+
+1. فكّ الضغط في مجلد جديد وأكمل إعداد Flutter وAndroid SDK على جهاز البناء.
+2. استخدم نفس مفتاح التوقيع للإبقاء على إمكانية تحديث النسخة المثبتة. احتفظ بمفتاح التوقيع ونسخته الاحتياطية خارج ملف المصدر عند المشاركة.
+3. شغّل `run_debug.bat` للتطوير أو `build_release.bat` للإصدار. تجهز السكربتات محرّك عرض المصحف والخطوط قبل البناء.
+4. بعد بناء الإصدار، استخدم `release/Qoout.apk` و`release/qoout_update.json` الناتجين من نفس البناء. راجع `apkUrl` قبل نشر ملف التحديث. سكربت البناء يحسب بصمة APK تلقائيًا.
+5. عند تعطل بناء AOT، استخدم `build_release_arm64_only.bat` للتشخيص على جهاز ARM64 أو شارك سجل Flutter المفصّل.
+
+## التحقق على الهاتف
+
+- فعّل الأذكار العامة وجرّب إشعارًا قبل تفعيل النطق وبعده، ثم بعد إغلاقه. جرّب والهاتف مقفل وفي الوضع الصامت.
+- جرّب معاينة أصوات الصلاة على النبي، وأصوات الأذان واقتراب الصلاة والجمعة والإقامة.
+- لتحليل تأخر التنبيهات استخدم صفحة التشخيص أو `capture_alarms_while_locked.bat` قبل فتح التطبيق.
+
+## مراجع الصيانة
+
+- راجع `AUDIO_VALIDATION.json` لتوثيق تصحيحات توقيت التلاوات، و`TAFSIR_VALIDATION.json` لفحص بيانات التفسير.
+- يشغّل `tool/quality_check.ps1` فحوص المشروع. ينشئ `tool/make_source_zip.ps1` حزمة مصدر ويستبعد المفاتيح ومخرجات البناء. يُستخدم الخيار `-Light` لاستبعاد التسجيلات والخطوط.
+
+## تنزيل خطوط المصحف
+
+خطوط صفحات المصحف تُنزّل عند فتح المصحف أول مرة. يعرض التطبيق خيار التنزيل أو التأجيل، ويحتفظ بالخطوط في مساحة التطبيق لتعمل دون إنترنت بعد اكتمال التنزيل. حجم الحزمة يقارب 54 ميجابايت، وتُنزّل مرة واحدة لكل تثبيت. بيانات النص والفهرس تبقى داخل التطبيق.

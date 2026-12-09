@@ -4,15 +4,19 @@ class _VerseMenuTile extends StatelessWidget {
   const _VerseMenuTile({
     required this.icon,
     required this.iconColor,
+    this.islamIcon,
     required this.title,
     this.subtitle,
+    this.compact = false,
     this.onTap,
   });
 
   final IconData icon;
+  final String? islamIcon;
   final Color iconColor;
   final String title;
   final String? subtitle;
+  final bool compact;
   final VoidCallback? onTap;
 
   @override
@@ -27,11 +31,14 @@ class _VerseMenuTile extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(17),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 17, vertical: 15),
             child: Row(
               children: [
-                Icon(icon, color: iconColor, size: 23),
-                const SizedBox(width: 15),
+                if (islamIcon case final name?)
+                  QooutIslamIcon(name, color: iconColor, size: 23)
+                else
+                  Icon(icon, color: iconColor, size: 23),
+                SizedBox(width: compact ? 8 : 15),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -57,9 +64,9 @@ class _VerseMenuTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (onTap != null)
+                if (!compact && onTap != null)
                   Icon(
-                    Icons.chevron_left_rounded,
+                    Icons.chevron_right_rounded,
                     color: textColor.withValues(alpha: .42),
                   ),
               ],
@@ -136,15 +143,12 @@ class _QuranVerseShareCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final page = getPageNumber(surah, ayah);
     final fontFamily = 'QCF_P${page.toString().padLeft(3, '0')}';
-    final verseText = getVerseQCF(surah, ayah, verseEndSymbol: false)
-        .replaceAll(RegExp(r'[\r\n]+'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    final verseText = reflowQcfVerse(
+      getVerseQCF(surah, ayah, verseEndSymbol: false),
+    );
     final verseNumber = getVerseNumberQCF(surah, ayah);
-    // Match the page's QCF font size; do not shrink a long ayah to force it
-    // into one line. The verse should wrap naturally just as it does in the
-    // Mushaf, while preserving its original page-specific font.
-    final fontSize = getFontSize(page, context);
+    // Enlarge the verse to use more of the share frame while allowing wrapping.
+    final fontSize = getFontSize(page, context) * 1.23;
     final ink = isDark ? Colors.white : pageTheme.verseTextColor;
     final accent = pageTheme.verseNumberColor;
     final background = pageTheme.pageBackgroundColor;
@@ -153,14 +157,13 @@ class _QuranVerseShareCard extends StatelessWidget {
     final verseStyle = TextStyle(
       color: ink,
       fontFamily: fontFamily,
-      package: 'qcf_quran',
       fontSize: fontSize,
       height: 1.75,
     );
 
     return Container(
       width: cardWidth,
-      padding: const EdgeInsets.fromLTRB(30, 26, 30, 22),
+      padding: const EdgeInsets.fromLTRB(30, 26, 30, 11),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(22),
@@ -184,7 +187,7 @@ class _QuranVerseShareCard extends StatelessWidget {
               TextSpan(
                 style: verseStyle,
                 children: [
-                  TextSpan(text: verseText),
+                  TextSpan(text: '$verseText\u2060'),
                   TextSpan(
                     text: verseNumber,
                     style: TextStyle(
@@ -194,6 +197,7 @@ class _QuranVerseShareCard extends StatelessWidget {
                   ),
                 ],
               ),
+              formatNumerals: false,
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.center,
               softWrap: true,
@@ -202,7 +206,7 @@ class _QuranVerseShareCard extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           Divider(color: accent.withValues(alpha: .55), height: 1),
-          const SizedBox(height: 15),
+          const SizedBox(height: 7.5),
           Text(
             tr('تطبيق قُوت', 'Qoout App'),
             textAlign: TextAlign.center,
@@ -210,7 +214,7 @@ class _QuranVerseShareCard extends StatelessWidget {
               color: accent,
               fontFamily: appFontFamily,
               fontFamilyFallback: const ['NotoSansArabic'],
-              fontSize: 19,
+              fontSize: 9.5,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -232,7 +236,7 @@ class _MushafPageNumberBadge extends StatelessWidget {
     final marker = quranHizbMarkersByPage[page];
     final textColor = QuranReaderPalette(dark).metadataText;
     final width = (marker == null ? 102 : 172) * scale;
-    final height = 29 * scale;
+    const height = 29 * scale;
     final frame = QuranFrameImage(
       name: marker == null ? 'mainpagenum_no.png' : 'mainpagenum.png',
       dark: dark,
@@ -263,7 +267,8 @@ class _MushafPageNumberBadge extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.center,
             child: Text(
-              text,
+              quranIndicDigits(text),
+              formatNumerals: false,
               maxLines: 1,
               textAlign: TextAlign.center,
               textDirection: direction,

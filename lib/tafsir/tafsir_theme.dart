@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../app_localizations.dart';
+import '../widgets/clean_switch_theme.dart';
 import '../quran/reader_palette.dart';
 
 class TafsirTheme extends StatelessWidget {
@@ -18,6 +19,7 @@ class TafsirTheme extends StatelessWidget {
       textTheme: base.textTheme.apply(bodyColor: p.text, displayColor: p.text),
       textSelectionTheme: TextSelectionThemeData(cursorColor: p.accent, selectionColor: p.accent.withValues(alpha: .25), selectionHandleColor: p.accent),
       iconTheme: IconThemeData(color: p.accent),
+      switchTheme: cleanSwitchTheme(p.accent),
       dividerColor: p.text.withValues(alpha: .12),
       dialogTheme: DialogThemeData(backgroundColor: p.background, surfaceTintColor: Colors.transparent),
       appBarTheme: base.appBarTheme.copyWith(backgroundColor: p.toolbar, foregroundColor: p.text,

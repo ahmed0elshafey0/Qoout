@@ -1,20 +1,21 @@
 package com.example.dhikr_app
 
-/** Static resource references keep the selected MP3s packaged in release APKs. */
 internal object AdhanRawResources {
+    const val DEFAULT_VOICE = "quds_nagy_qazaz"
     const val SYSTEM_NOTIFICATION = "system_notification"
 
-    val voiceResourceIds: Map<String, Int> = mapOf(
-        "quds_nour_al_din_hamza" to R.raw.quds_nour_al_din_hamza,
-        "nasr_el_din_tobar" to R.raw.nasr_el_din_tobar,
-        "makkah_ali_ahmed_molla" to R.raw.makkah_ali_ahmed_molla,
-        "quds_nagy_qazaz" to R.raw.quds_nagy_qazaz,
-        "cairo_ahmed_hadad" to R.raw.cairo_ahmed_hadad,
-        "cairo_abdelbaset_abd_elsamad" to R.raw.cairo_abdelbaset_abd_elsamad,
-        "cairo_mohamed_refaat" to R.raw.cairo_mohamed_refaat,
-        "madinah_essam_bukhari" to R.raw.madinah_essam_bukhari,
-        "cairo_mahmoud_kalil_elhosary" to R.raw.cairo_mahmoud_kalil_elhosary,
-        "cairo_mohamed_ali_elbana" to R.raw.cairo_mohamed_ali_elbana,
+    val voices = setOf(
+        "quds_nour_al_din_hamza",
+        "nasr_el_din_tobar",
+        "makkah_ali_ahmed_molla",
+        "quds_nagy_qazaz",
+        "cairo_ahmed_hadad",
+        "cairo_abdelbaset_abd_elsamad",
+        "cairo_mohamed_refaat",
+        "madinah_essam_bukhari",
+        "cairo_mahmoud_kalil_elhosary",
+        "cairo_mohamed_ali_elbana",
+        "mahmoud_mohamed_ramadan",
     )
 
     fun normalize(name: String): String {
@@ -28,5 +29,4 @@ internal object AdhanRawResources {
         }
     }
 
-    fun resourceId(name: String): Int = voiceResourceIds[normalize(name)] ?: 0
 }

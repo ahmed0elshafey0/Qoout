@@ -71,26 +71,6 @@ if (Test-Path $fontPreparationScript) {
     & $fontPreparationScript
 }
 
-# Spoken reminder voices are read from sounds/ or sound/ at runtime. Gradle does not
-# validate them (unlike azan/), so report missing or misspelled files now instead of
-# discovering silent reminders on a phone. This check never stops the build.
-$spokenVoiceFiles = @(
-    'Fajr.mp3', 'Dhuhr.mp3', 'Asr.mp3', 'Maghrib.mp3', 'Isha.mp3', 'Iqama.mp3',
-    'peace_on_mohamed_1.mp3',
-    'peace_on_mohamed_Haitham_Al_Dakhin.mp3',
-    'peace_on_mohamed_Haitham_Al_Dakhin_ibrahimic_form.mp3'
-)
-foreach ($voiceFile in $spokenVoiceFiles) {
-    $voiceFound = $false
-    foreach ($voiceFolder in @('sounds', 'sound')) {
-        $voicePath = Join-Path (Join-Path $projectRoot $voiceFolder) $voiceFile
-        if (Test-Path -LiteralPath $voicePath -PathType Leaf) { $voiceFound = $true; break }
-    }
-    if (-not $voiceFound) {
-        Write-Warning "Spoken reminder sound is missing: $voiceFile (put it in sounds\ or sound\). That reminder will appear silently."
-    }
-}
-
 Write-Host ''
 Write-Host "Qoout release build - version $appVersion" -ForegroundColor Cyan
 $buildArguments = @('build', 'apk', '--release')
@@ -113,6 +93,9 @@ if ($env:QOOUT_UPDATE_MANIFEST_URL) {
 $keyRoot = if ($env:ANDROID_USER_HOME) { $env:ANDROID_USER_HOME } else { Join-Path $env:USERPROFILE '.android' }
 $currentKey = Join-Path $keyRoot 'debug.keystore'
 $backupKey = Join-Path $projectRoot 'signing-backup\debug.keystore'
+if (!(Test-Path -LiteralPath $currentKey -PathType Leaf)) {
+    throw 'Existing Qoout signing key not found. Restore the original signing key before building a release.'
+}
 if (Test-Path -LiteralPath $backupKey) {
     if (-not (Test-Path -LiteralPath $currentKey)) {
         throw 'The original signing key is missing. Restore your existing key from signing-backup before building.'
@@ -121,10 +104,56 @@ if (Test-Path -LiteralPath $backupKey) {
         throw 'Signing key differs from the saved original. Restore the original key to preserve installed-app updates.'
     }
 }
+function Invoke-QooutFlutterBuild {
+    # Windows PowerShell may turn redirected native stderr into ErrorRecords.
+    # Keep streaming the output and use Flutter's exit code to detect failure.
+    $ErrorActionPreference = 'Continue'
+    $expiredRedirect = $false
+    $sqliteHook = $false
+    & $flutterExecutable @buildArguments 2>&1 | ForEach-Object {
+        $line = $_.ToString()
+        Write-Host $line
+        if ($line -match '618\s+jwt:expired') { $expiredRedirect = $true }
+        if ($line -match 'simolus3/sqlite3\.dart/releases/download|Building assets for package:sqlite3') {
+            $sqliteHook = $true
+        }
+    }
+    return [pscustomobject]@{
+        ExitCode = $LASTEXITCODE
+        ExpiredSqliteRedirect = $expiredRedirect -and $sqliteHook
+    }
+}
+
 Write-Host "Running: flutter $($buildArguments -join ' ')" -ForegroundColor Cyan
-& $flutterExecutable @buildArguments
-if ($LASTEXITCODE -ne 0) {
-    throw "Flutter build failed with exit code $LASTEXITCODE. No APK was copied."
+$buildResult = Invoke-QooutFlutterBuild
+if ($buildResult.ExitCode -ne 0 -and $buildResult.ExpiredSqliteRedirect) {
+    $originalPubspec = [IO.File]::ReadAllBytes($pubspecPath)
+    if ([Text.Encoding]::UTF8.GetString($originalPubspec) -match '(?m)^hooks\s*:') {
+        Write-Warning 'An existing pubspec hooks section prevents the automatic SQLite retry.'
+    } else {
+        # Retry the same upstream asset with a fresh release URL. The hook
+        # still selects the ABI and verifies the binary against its checksum.
+        $retryKey = [Guid]::NewGuid().ToString('N')
+        $sqliteHookOverride = @'
+
+hooks:
+  user_defines:
+    sqlite3:
+      url_pattern: 'https://github.com/simolus3/sqlite3.dart/releases/download/$RELEASE_TAG/$FILENAME?qoout_retry=__NONCE__'
+
+'@
+        try {
+            Write-Warning 'SQLite download redirect expired. Retrying with a fresh URL.'
+            $override = $sqliteHookOverride.Replace('__NONCE__', $retryKey)
+            [IO.File]::AppendAllText($pubspecPath, "`r`n$override", [Text.UTF8Encoding]::new($false))
+            $buildResult = Invoke-QooutFlutterBuild
+        } finally {
+            [IO.File]::WriteAllBytes($pubspecPath, $originalPubspec)
+        }
+    }
+}
+if ($buildResult.ExitCode -ne 0) {
+    throw "Flutter build failed with exit code $($buildResult.ExitCode). No APK was copied."
 }
 
 $possibleApks = @(
@@ -136,11 +165,53 @@ if (-not $builtApk) {
     throw 'Build completed, but the expected app-release.apk was not found in the standard Flutter/Gradle output folders.'
 }
 
+# Guard against accidentally publishing an APK that bundles the downloadable
+# 604-page QCF font set. Inspect the APK itself so this catches stale Flutter
+# asset caches as well as mistakes in the package patch.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$apkArchive = [System.IO.Compression.ZipFile]::OpenRead($builtApk)
+try {
+    $bundledQcfPageFonts = @($apkArchive.Entries | Where-Object {
+        $_.FullName -match 'QCF4\d{3}_X-Regular\.woff$'
+    })
+    # The published download may have been renamed before being bundled.
+    foreach ($entry in $apkArchive.Entries | Where-Object { $_.Length -eq 56437997 }) {
+        $stream = $entry.Open()
+        $hash = [Security.Cryptography.SHA256]::Create()
+        try {
+            $digest = [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+            if ($digest -eq 'b8a25bc99291f563916a3a693b2458f7c5cc8d5f6be9cb3aeb8b7be94e3b4621') {
+                throw "The APK contains the downloadable Mushaf archive at $($entry.FullName)."
+            }
+        } finally { $hash.Dispose(); $stream.Dispose() }
+    }
+    $groups = $apkArchive.Entries | Group-Object -Property {
+        if ($_.FullName -match '^lib/([^/]+)/') { "Native $($Matches[1])" }
+        elseif ($_.FullName -match '\.(mp3|ogg|m4a|wav)$') { 'Audio' }
+        elseif ($_.FullName -like 'assets/flutter_assets/*') { 'Flutter assets' }
+        else { 'Other' }
+    }
+    foreach ($group in $groups) {
+        $bytes = ($group.Group | Measure-Object -Property CompressedLength -Sum).Sum
+        Write-Host ("{0}: {1:N2} MiB compressed" -f $group.Name, ($bytes / 1MB))
+    }
+    Write-Host ("APK total: {0:N2} MiB" -f ((Get-Item -LiteralPath $builtApk).Length / 1MB))
+    if ($bundledQcfPageFonts.Count -gt 0) {
+        throw "The built APK contains $($bundledQcfPageFonts.Count) downloadable QCF page fonts. They must stay outside the app package; build stopped before copying the APK."
+    }
+} finally {
+    $apkArchive.Dispose()
+}
+
 New-Item -ItemType Directory -Path $releaseDirectory -Force | Out-Null
 Copy-Item -LiteralPath $builtApk -Destination $finalApk -Force
 
 # Publish this generated manifest with this exact APK; never use an empty hash.
 $update = Get-Content -LiteralPath (Join-Path $projectRoot 'qoout_update.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($env:QOOUT_APK_URL) { $update.apkUrl = $env:QOOUT_APK_URL }
+if ($update.latestVersion -ne $appVersion -or $update.versionCode -ne $appVersionCode -or !$update.releaseNotes.Count) {
+    throw 'Update the release notes, APK URL and version in qoout_update.json for this build.'
+}
 $update.latestVersion = $appVersion
 $update.versionCode = $appVersionCode
 $update.apkSha256 = (Get-FileHash -LiteralPath $finalApk -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -148,7 +219,8 @@ $update.releaseDate = Get-Date -Format 'yyyy-MM-dd'
 $updateJson = $update | ConvertTo-Json -Depth 10
 [IO.File]::WriteAllText((Join-Path $releaseDirectory 'qoout_update.json'), $updateJson, (New-Object Text.UTF8Encoding($false)))
 [IO.File]::WriteAllText((Join-Path $projectRoot 'qoout_update.json'), $updateJson, (New-Object Text.UTF8Encoding($false)))
-Write-Host 'Verified update manifest created: release\qoout_update.json' -ForegroundColor Green
+Write-Host 'After uploading the APK and before publishing its manifest, run tool\verify_release.ps1 -PreviousApk <previous published APK>.'
+Write-Host 'Local update manifest created: release\qoout_update.json' -ForegroundColor Green
 
 # Preserve the existing default signing key; never generate or replace a key here.
 $keyRoot = if ($env:ANDROID_USER_HOME) { $env:ANDROID_USER_HOME } else { Join-Path $env:USERPROFILE '.android' }

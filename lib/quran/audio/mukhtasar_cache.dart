@@ -37,7 +37,9 @@ class MukhtasarCache {
       final data = jsonDecode(await manifest.readAsString());
       if (data is! Map || data['surah'] != surah ||
           data['count'] != quranVerseCounts[surah - 1] ||
-          data['edition'] is! int) return null;
+          data['edition'] is! int) {
+        return null;
+      }
       final sizes = data['sizes'];
       if (sizes is! List || sizes.length != quranVerseCounts[surah - 1]) {
         return null;

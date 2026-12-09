@@ -22,6 +22,8 @@ class DhikrApp extends StatelessWidget {
                     supportedLocales: const [Locale('ar'), Locale('en')],
                     localizationsDelegates:
                         GlobalMaterialLocalizations.delegates,
+                    // Switch inherited colors alongside the dashboard palette.
+                    themeAnimationDuration: Duration.zero,
                     themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
                     theme: ThemeData(
                       useMaterial3: true,
@@ -31,7 +33,10 @@ class DhikrApp extends StatelessWidget {
                         seedColor: green,
                         primary: green,
                         brightness: Brightness.light,
-                      ).copyWith(surface: Colors.white, primary: appPalette.light == 'gold' ? appPalette.icon : null, secondary: appPalette.light == 'gold' ? appPalette.icon : null),
+                      ).copyWith(
+                        surface: Colors.white,
+                        secondary: appPalette.accentOverride == null ? null : appPalette.icon,
+                      ),
                       fontFamily: selectedFontFamily,
                       iconTheme: IconThemeData(color: appPalette.icon),
                       iconButtonTheme: IconButtonThemeData(
@@ -79,11 +84,21 @@ class DhikrApp extends StatelessWidget {
                       colorScheme: ColorScheme.fromSeed(
                         seedColor: green,
                         brightness: Brightness.dark,
+                      ).copyWith(
+                        primary: appPalette.accentOverride == null ? null : appPalette.icon,
+                        onPrimary: appPalette.accentOverride == null ? null : const Color(0xFF19201C),
                       ),
                       scaffoldBackgroundColor:
                           appPalette.tone(Color(0xFF101713)),
                       dividerColor: appPalette.tone(Color(0xFF26372E)),
                       iconTheme: IconThemeData(color: appPalette.icon),
+                      iconButtonTheme: IconButtonThemeData(
+                        style: IconButton.styleFrom(
+                          foregroundColor: appPalette.icon,
+                        ),
+                      ),
+                      listTileTheme:
+                          ListTileThemeData(iconColor: appPalette.icon),
                       textTheme: ThemeData.dark().textTheme.apply(
                             fontFamily: selectedFontFamily,
                             bodyColor: const Color(0xFFE8F0EA),
@@ -134,7 +149,12 @@ class DhikrApp extends StatelessWidget {
                         textDirection: language == 'ar'
                             ? TextDirection.rtl
                             : TextDirection.ltr,
-                        child: child!,
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: qooutIndicNumerals,
+                          child: child,
+                          builder: (context, indic, navigator) =>
+                              QooutNumeralScope(indic: indic, child: navigator!),
+                        ),
                       ),
                     ),
                     home: const AppEntry(),
@@ -160,7 +180,7 @@ class _AppEntryState extends State<AppEntry> with WidgetsBindingObserver {
     if (_floatingAdhkarRefreshInProgress) return;
     _floatingAdhkarRefreshInProgress = true;
     try {
-      await FloatingAdhkarService.reschedule();
+      await FloatingAdhkarService.rescheduleIfNeeded();
     } catch (error) {
       debugPrint('Qoout floating adhkar refresh failed: $error');
     } finally {
@@ -182,6 +202,9 @@ class _AppEntryState extends State<AppEntry> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
+
+  @override
+  void didChangePlatformBrightness() => _applyAppAppearance();
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -220,10 +243,55 @@ class _AppEntryState extends State<AppEntry> with WidgetsBindingObserver {
       await DhikrNotifications.instance.initialize();
       await DhikrNotifications.instance.rescheduleSavedSettingsIfNeeded();
       await _refreshFloatingAdhkarQueue();
+      unawaited(_warnIfAlarmsWereWiped());
       await _checkAndNotifyAppUpdate();
     } catch (error, stackTrace) {
       debugPrint('Qoout background notification setup failed: $error');
       debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
+  /// Show the existing recovery prompt when many saved alarm tokens are missing.
+  Future<void> _warnIfAlarmsWereWiped() async {
+    if (!Platform.isAndroid) return;
+    const channel = MethodChannel('com.qoout/background');
+    try {
+      final health = await channel.invokeMapMethod<String, dynamic>('getAlarmHealth');
+      if (health == null || health['alarmWipeUnacknowledged'] != true) return;
+      await channel.invokeMethod<void>('acknowledgeAlarmWipe');
+      if (!mounted) return;
+      final openSettings = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(tr('استعادة منبّهات قُوت', 'Restoring Qoout alarms')),
+          content: Text(tr(
+            'تعذّر العثور على بعض المنبّهات المحفوظة. افتح إعدادات الهاتف لمراجعة السماح لقُوت بالعمل في الخلفية.',
+            'Some saved alarms could not be found. Open phone settings to review background access for Qoout.',
+          )),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(tr('لاحقًا', 'Later')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(tr('فتح الإعدادات', 'Open settings')),
+            ),
+          ],
+        ),
+      );
+      if (openSettings == true) {
+        final status = await channel.invokeMapMethod<String, dynamic>('getBackgroundStatus');
+        if (status?['batteryOptimizationExempt'] != true) {
+          await channel.invokeMethod<void>('requestIgnoreBatteryOptimization');
+        } else {
+          final opened = status?['autostartSettingsAvailable'] == true &&
+              await channel.invokeMethod<bool>('openAutostartSettings') == true;
+          if (!opened) await channel.invokeMethod<void>('openAppBatterySettings');
+        }
+      }
+    } catch (error) {
+      debugPrint('Qoout alarm-health check failed: $error');
     }
   }
 
@@ -293,6 +361,9 @@ class _AppEntryState extends State<AppEntry> with WidgetsBindingObserver {
 
   Future<void> _finishIntro() async {
     final prefs = await QoootPrefs.instance();
+    if (!prefs.containsKey(_followSystemAppearanceKey)) {
+      await prefs.setBool(_followSystemAppearanceKey, true);
+    }
     await prefs.setBool('qoout_onboarding_done', true);
     if (mounted) setState(() => onboardingDone = true);
 
@@ -429,6 +500,17 @@ class _MainShellState extends State<MainShell>
           if (mounted) _openQuran(drawerTab: 1);
         });
         return;
+      case 'calendar':
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        _navigateTo(2);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            Navigator.of(context).push(
+              FastPageRoute(builder: (_) => const CalendarPage()),
+            );
+          }
+        });
+        return;
       case 'app_update':
         Navigator.of(context).popUntil((route) => route.isFirst);
         _navigateTo(4);
@@ -553,8 +635,13 @@ class _MainShellState extends State<MainShell>
                 if (page == null) return const SizedBox.shrink();
                 return PrimaryScrollController(
                   controller: _tabScrolls[pageIndex],
-                  child: Material(color: Theme.of(context).scaffoldBackgroundColor,
-                    child: IgnorePointer(ignoring: _changingTab, child: page)),
+                  child: TickerMode(
+                    enabled: pageIndex == index,
+                    child: Material(
+                      color: Theme.of(context).scaffoldBackgroundColor,
+                      child: IgnorePointer(ignoring: _changingTab, child: page),
+                    ),
+                  ),
                 );
               }, growable: false),
             ),
@@ -589,21 +676,22 @@ class _MainShellState extends State<MainShell>
                   Theme.of(context).colorScheme.primary.withValues(alpha: .16),
               destinations: [
                 NavigationDestination(
-                  icon: QooutAyahIcon(color: appPalette.icon, size: 24),
-                  selectedIcon: QooutAyahIcon(color: appPalette.icon, size: 24),
+                  icon: QooutAyahIcon(color: appPalette.icon, size: 24 * (65 / 69)),
+                  selectedIcon: QooutAyahIcon(
+                    color: appPalette.icon,
+                    size: 24 * (65 / 69),
+                    filled: true,
+                  ),
                   label: tr('القرآن', 'Quran'),
                 ),
                 NavigationDestination(
                   icon: _NavigationBarIcon.beads(),
-                  selectedIcon: _NavigationBarIcon.beads(),
+                  selectedIcon: _NavigationBarIcon.beads(filled: true),
                   label: tr('الأذكار', 'Dhikr'),
                 ),
                 NavigationDestination(
-                  icon: _NavigationBarIcon(Icons.home_outlined, glyphSize: 30),
-                  selectedIcon: _NavigationBarIcon(
-                    Icons.home_rounded,
-                    glyphSize: 30,
-                  ),
+                  icon: _NavigationBarIcon.home(Icons.home_outlined),
+                  selectedIcon: _NavigationBarIcon.home(Icons.home_rounded),
                   label: tr('الرئيسية', 'Home'),
                 ),
                 NavigationDestination(
@@ -612,8 +700,8 @@ class _MainShellState extends State<MainShell>
                   label: tr('الصلاة', 'Prayer'),
                 ),
                 NavigationDestination(
-                  icon: _NavigationBarIcon(Icons.grid_view_rounded),
-                  selectedIcon: _NavigationBarIcon(Icons.grid_view),
+                  icon: _NavigationGridIcon(filled: false),
+                  selectedIcon: _NavigationGridIcon(filled: true),
                   label: tr('المزيد', 'More'),
                 ),
               ],
@@ -623,30 +711,70 @@ class _MainShellState extends State<MainShell>
   }
 }
 
-/// Equal icon boxes keep the bar aligned; Home's smaller intrinsic glyph needs
-/// a little extra size to have the same visible weight as the other symbols.
+/// Keep the icon centers aligned and match the visible prayer glyph size.
 class _NavigationBarIcon extends StatelessWidget {
-  const _NavigationBarIcon(this.icon, {this.glyphSize = 28});
-  const _NavigationBarIcon.beads()
+  const _NavigationBarIcon(this.icon) : glyphSize = 28, filled = false;
+  const _NavigationBarIcon.home(this.icon)
+      : glyphSize = 30 * (65 / 60),
+        filled = false;
+  const _NavigationBarIcon.beads({this.filled = false})
       : icon = null,
-        glyphSize = 26;
+        glyphSize = 26 * (65 / 62);
 
   final IconData? icon;
   final double glyphSize;
+  final bool filled;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-        dimension: 30 * .85,
-        child: Center(
-          child: icon == null
-              ? SvgPicture.asset(
-                  'assets/icons/prayer_beads.svg',
-                  width: glyphSize * .85,
-                  height: glyphSize * .85,
-                  colorFilter:
-                      ColorFilter.mode(appPalette.icon, BlendMode.srcIn),
-                )
-              : Icon(icon, color: appPalette.icon, size: glyphSize * .85),
+  Widget build(BuildContext context) {
+    final size = glyphSize * .85;
+    return SizedBox.square(
+      dimension: 25.5,
+      child: OverflowBox(
+        minWidth: size,
+        maxWidth: size,
+        minHeight: size,
+        maxHeight: size,
+        child: icon == null
+            ? QooutIslamIcon(
+                filled ? 'prayer-beads-filled' : 'prayer-beads',
+                color: appPalette.icon,
+                size: size,
+              )
+            : Icon(icon, color: appPalette.icon, size: size),
+      ),
+    );
+  }
+}
+
+class _NavigationGridIcon extends StatelessWidget {
+  const _NavigationGridIcon({required this.filled});
+
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = appPalette.icon;
+    final cell = SizedBox.square(
+      dimension: 8,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: filled ? color : null,
+          border: Border.all(color: color, width: 1.5),
+          borderRadius: BorderRadius.circular(2),
         ),
-      );
+      ),
+    );
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [cell, const SizedBox(width: 3), cell],
+    );
+    return SizedBox.square(
+      dimension: 25.5,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [row, const SizedBox(height: 3), row],
+      ),
+    );
+  }
 }

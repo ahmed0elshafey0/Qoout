@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/quran/audio/audio_engine.dart';
-import '../lib/quran/audio/audio_models.dart';
-import '../lib/radio/radio_catalog.dart';
-import '../lib/widgets/qoout_floating_audio_bar.dart';
+import 'package:qoout/quran/audio/audio_engine.dart';
+import 'package:qoout/quran/audio/audio_models.dart';
+import 'package:qoout/radio/radio_catalog.dart';
+import 'package:qoout/widgets/qoout_floating_audio_bar.dart';
 
 void main() {
   testWidgets('Mini bar appears only with an audio session and opens its source', (tester) async {

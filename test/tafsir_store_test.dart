@@ -5,8 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import '../lib/tafsir/tafsir_catalog.dart';
-import '../lib/tafsir/tafsir_store.dart';
+import 'package:qoout/tafsir/tafsir_catalog.dart';
+import 'package:qoout/tafsir/tafsir_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

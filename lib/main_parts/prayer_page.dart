@@ -13,21 +13,45 @@ class _PrayerPageState extends State<PrayerPage> {
   bool _loading = true;
   String? _error;
   DateTime _now = DateTime.now();
-  late final Stream<DateTime> _clock;
-  late final StreamSubscription<DateTime> _clockSubscription;
+  final _countdownClock = ValueNotifier<DateTime>(DateTime.now());
+  Timer? _clock;
+  DateTime? _nextPrayerAt;
 
   @override
   void initState() {
     super.initState();
     appLanguage.addListener(_onAppLanguageChanged);
     appPrayerCoordinates.addListener(_onPrayerCoordinatesChanged);
-    _clock = Stream<DateTime>.periodic(const Duration(seconds: 1), (_) => DateTime.now());
-    _clockSubscription = _clock.listen((time) {
-      if (mounted) setState(() => _now = time);
-    });
+    PrayerTimeAdjustments.offsets.addListener(_onPrayerOffsetsChanged);
+    PrayerTimeAdjustments.globalOffsetMinutes.addListener(_onPrayerOffsetsChanged);
     _loadSavedLocation();
     _loadIqama();
     iqamaSettingsChanged.addListener(_loadIqama);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.of(context)) {
+      if (_clock == null) {
+        _now = DateTime.now();
+        _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+      }
+    } else {
+      _clock?.cancel();
+      _clock = null;
+    }
+  }
+
+  void _tick() {
+    final now = DateTime.now();
+    final next = _nextPrayerAt;
+    if (now.year != _now.year || now.month != _now.month ||
+        now.day != _now.day || now.timeZoneOffset != _now.timeZoneOffset ||
+        now.isBefore(_countdownClock.value) || (next != null && !now.isBefore(next))) {
+      setState(() => _now = now);
+    }
+    _countdownClock.value = now;
   }
 
   @override
@@ -35,9 +59,14 @@ class _PrayerPageState extends State<PrayerPage> {
     appLanguage.removeListener(_onAppLanguageChanged);
     appPrayerCoordinates.removeListener(_onPrayerCoordinatesChanged);
     iqamaSettingsChanged.removeListener(_loadIqama);
-    _clockSubscription.cancel();
+    PrayerTimeAdjustments.offsets.removeListener(_onPrayerOffsetsChanged);
+    PrayerTimeAdjustments.globalOffsetMinutes.removeListener(_onPrayerOffsetsChanged);
+    _clock?.cancel();
+    _countdownClock.dispose();
     super.dispose();
   }
+
+  void _onPrayerOffsetsChanged() => setState(() {});
 
   void _onPrayerCoordinatesChanged() {
     final coordinates = appPrayerCoordinates.value;
@@ -90,18 +119,11 @@ class _PrayerPageState extends State<PrayerPage> {
       if (permission == LocationPermission.deniedForever) {
         throw Exception(tr('تم رفض إذن الموقع نهائيًا. يُرجى فتح إعدادات التطبيق والسماح بالوصول إلى الموقع.'));
       }
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 20)),
+      final position = await _readPrayerPosition();
+      await _savePrayerPlace(
+        position.latitude, position.longitude,
+        source: 'gps', nameAr: '', nameEn: '',
       );
-      final prefs = await QoootPrefs.instance();
-      await prefs.setString('prayer_location_source', 'gps');
-      await prefs.remove('prayer_location_name_ar');
-      await prefs.remove('prayer_location_name_en');
-      await prefs.setDouble('prayer_latitude', position.latitude);
-      await prefs.setDouble('prayer_longitude', position.longitude);
-      appPrayerCoordinates.value = (latitude: position.latitude, longitude: position.longitude);
-      await DhikrNotifications.instance.schedulePrayerReminders(position.latitude, position.longitude);
-      await _resolveCity(position.latitude, position.longitude);
       if (!mounted) return;
       setState(() {
         _latitude = position.latitude;
@@ -109,6 +131,7 @@ class _PrayerPageState extends State<PrayerPage> {
         _loading = false;
         _error = null;
       });
+      unawaited(_resolveCity(position.latitude, position.longitude));
       if (showMessages) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تم تحديث الموقع ومواقيت الصلاة بنجاح.'))));
       }
@@ -125,29 +148,9 @@ class _PrayerPageState extends State<PrayerPage> {
   }
 
   Future<void> _resolveCity(double latitude, double longitude) async {
-    try {
-      final savedName = await _savedPrayerPlaceName(latitude, longitude);
-      if (savedName != null) {
-        if (mounted && _latitude == latitude && _longitude == longitude) setState(() => _cityName = savedName);
-        return;
-      }
-      final marks = await _placemarksInAppLanguage(latitude, longitude);
-      if (marks.isEmpty) return;
-      final place = marks.first;
-      final cityParts = <String?>[
-        place.locality,
-        place.subAdministrativeArea,
-        place.administrativeArea,
-      ];
-      final city = cityParts
-          .whereType<String>()
-          .map((part) => part.trim())
-          .where((part) => part.isNotEmpty)
-          .toSet()
-          .join(isEnglish ? ', ' : '، ');
-      if (city.isNotEmpty && mounted && _latitude == latitude && _longitude == longitude) setState(() => _cityName = city);
-    } catch (_) {
-      if (mounted) setState(() => _cityName = 'الموقع المحدد');
+    final label = await _prayerPlaceLabel(latitude, longitude);
+    if (mounted && _latitude == latitude && _longitude == longitude) {
+      setState(() => _cityName = label);
     }
   }
 
@@ -184,30 +187,30 @@ class _PrayerPageState extends State<PrayerPage> {
     return isEnglish ? '${(h == 0 ? 12 : h).toString().padLeft(2, '0')}:$m ${h24 < 12 ? 'AM' : 'PM'}' : '${h.toString().padLeft(2, '0')}:$m ${h24 < 12 ? 'ص' : 'م'}';
   }
 
-  // Indicative intervals, not a mosque-specific iqama timetable.
-  // Dar al-Ifta Egypt gives these as examples: Fajr 30m, Dhuhr/Asr/Isha 20m,
-  // and Maghrib 10m. Actual local mosque practice may differ.
   final _iqamaMinutes = <String, int>{};
   Future<void> _loadIqama() async {
     final prefs = await QoootPrefs.instance();
     if (!mounted) return;
     setState(() {
       for (final key in ['fajr','dhuhr','asr','maghrib','isha']) {
-        _iqamaMinutes[key] = prefs.getInt('iqama_minutes_$key') ?? 10;
+        _iqamaMinutes[key] = prefs.getInt('iqama_minutes_$key') ?? defaultIqamaMinutes[key]!;
       }
     });
   }
-  int _estimatedIqamaDelay(String? key) => _iqamaMinutes[key] ?? 10;
+  int _estimatedIqamaDelay(String? key) => _iqamaMinutes[key] ?? defaultIqamaMinutes[key] ?? 10;
 
   String _adhanIqamaLine(_PrayerTimeItem prayer) {
+    if (!hasIqamaOn(prayer.prayerKey, prayer.time)) {
+      return isEnglish ? 'Adhan ${_formatTime(prayer.time)}' : 'الأذان ${_formatTime(prayer.time)}';
+    }
     final iqama = prayer.time.add(Duration(minutes: _estimatedIqamaDelay(prayer.prayerKey)));
     return isEnglish
         ? 'Adhan ${_formatTime(prayer.time)}  |  Iqama ${_formatTime(iqama)}'
         : 'الأذان ${_formatTime(prayer.time)}  |  الإقامة ${_formatTime(iqama)}';
   }
 
-  String _countdown(DateTime target) {
-    final diff = target.difference(_now);
+  String _countdown(DateTime target, DateTime now) {
+    final diff = target.difference(now);
     final safe = diff.isNegative ? Duration.zero : diff;
     final hours = safe.inHours.toString().padLeft(2, '0');
     final minutes = (safe.inMinutes % 60).toString().padLeft(2, '0');
@@ -217,35 +220,71 @@ class _PrayerPageState extends State<PrayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    _now = DateTime.now();
     final hasLocation = _latitude != null && _longitude != null;
     final items = hasLocation ? _todayItems() : <_PrayerTimeItem>[];
     final next = hasLocation ? _nextPrayer(items) : null;
+    _nextPrayerAt = next?.time;
+    final locality = _cityName?.split(RegExp('[،,]')).first.trim();
     return ListView(padding: const EdgeInsets.all(20), children: [
       PageTitle(title: tr('مواقيت الصلاة'), subtitle: tr('صلاتك أولويتك في كل يوم')),
       const SizedBox(height: 18),
       Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(gradient: LinearGradient(colors: Theme.of(context).brightness == Brightness.dark ? [appPalette.tone(Color(0xFF203B2C)), appPalette.tone(Color(0xFF17291F))] : [appPalette.tone(Color(0xFF3E5646)), appPalette.tone(Color(0xFF166A46))], begin: Alignment.topRight, end: Alignment.bottomLeft), borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .08), blurRadius: 16, offset: const Offset(0, 5))]),
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+        decoration: BoxDecoration(
+          gradient: appPalette.featureCardGradient,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .08),
+              blurRadius: 16,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(Icons.location_on_outlined, color: Color(0xFFE7D3AD), size: 18),
+            Icon(Icons.location_on_outlined, color: AppPalette.featureCardGold, size: 18),
             const SizedBox(width: 6),
-            Expanded(child: Text(hasLocation ? (_cityName ?? tr('الموقع المحدد · GPS')) : tr('لم يتم تحديد الموقع'), style: TextStyle(color: Colors.white70, fontSize: 12))),
-            IconButton(onPressed: _loading ? null : () => _refreshLocation(), icon: Icon(Icons.my_location, color: Color(0xFFE7D3AD)), tooltip: tr('تحديث الموقع')),
+            Expanded(child: Text(hasLocation ? ((locality?.isNotEmpty ?? false) ? locality! : tr('الموقع المحدد · GPS')) : tr('لم يتم تحديد الموقع'), style: TextStyle(color: Colors.white70, fontSize: 12))),
+            IconButton(
+              onPressed: _loading ? null : () => _refreshLocation(),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.my_location, color: AppPalette.featureCardGold, size: 21),
+              tooltip: tr('تحديث الموقع'),
+            ),
           ]),
-          const SizedBox(height: 8),
+          const SizedBox(height: 2),
           if (_loading)
-            const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(color: Color(0xFFE7D3AD))))
+            const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(color: AppPalette.featureCardGold)))
           else if (next != null) ...[
-            Text(tr('الصلاة القادمة'), style: TextStyle(color: Colors.white70, fontSize: 13)),
+            Row(children: [
+              const QooutIslamIcon('prayer-times-mihrab', color: AppPalette.featureCardGold, size: 18),
+              const SizedBox(width: 6),
+              Expanded(child: Text(tr('الصلاة القادمة'),
+                style: const TextStyle(color: AppPalette.featureCardGold, fontSize: 13))),
+            ]),
             const SizedBox(height: 4),
-            Text(next.name, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 27)),
+            Text(tr('صلاة ${next.name}', '${next.name} prayer'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 27)),
             const SizedBox(height: 5),
-            Text(isEnglish ? 'Remaining ${_countdown(next.time)}' : 'متبقي ${_countdown(next.time)}', style: TextStyle(color: Color(0xFFE7D3AD), fontSize: 17, fontWeight: FontWeight.w600)),
+            ValueListenableBuilder<DateTime>(
+              valueListenable: _countdownClock,
+              builder: (context, _, child) => Text(
+                isEnglish ? 'Remaining ${_countdown(next.time, DateTime.now())}'
+                    : 'متبقي ${_countdown(next.time, DateTime.now())}',
+                style: const TextStyle(
+                  color: AppPalette.featureCardGold,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
             const SizedBox(height: 3),
             Text(_adhanIqamaLine(next), style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w500)),
             const SizedBox(height: 2),
-            Text(isEnglish ? 'Estimated time; actual iqama varies by mosque.' : 'وقت تقديري، ويختلف موعد الإقامة حسب المسجد.', style: TextStyle(color: Colors.white54, fontSize: 9)),
+            if (hasIqamaOn(next.prayerKey, next.time))
+              Text(isEnglish ? 'Estimated time; actual iqama varies by mosque.' : 'وقت تقديري، ويختلف موعد الإقامة حسب المسجد.', style: TextStyle(color: Colors.white54, fontSize: 9)),
           ] else ...[
             Text(tr('حدد موقعك لعرض المواقيت الدقيقة'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
             if (_error != null) ...[
@@ -253,7 +292,7 @@ class _PrayerPageState extends State<PrayerPage> {
               Text(_error!, style: TextStyle(color: Colors.white70, fontSize: 12)),
             ],
             const SizedBox(height: 12),
-            FilledButton.icon(onPressed: () => _refreshLocation(), icon: Icon(Icons.my_location), label: Text(tr('تحديد موقعي')), style: FilledButton.styleFrom(backgroundColor: const Color(0xFFE7D3AD), foregroundColor: darkGreen)),
+            FilledButton.icon(onPressed: () => _refreshLocation(), icon: Icon(Icons.my_location), label: Text(tr('تحديد موقعي')), style: FilledButton.styleFrom(backgroundColor: AppPalette.featureCardGold, foregroundColor: darkGreen)),
           ],
         ]),
       ),
@@ -270,14 +309,19 @@ class _PrayerPageState extends State<PrayerPage> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
             decoration: BoxDecoration(
-              color: isNext ? (Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF263D30)) : const Color(0xFFEAF2EC)) : Theme.of(context).colorScheme.surface,
+              color: isNext
+                  ? Color.alphaBlend(
+                      appPalette.icon.withValues(alpha: .14),
+                      Theme.of(context).colorScheme.surface,
+                    )
+                  : Theme.of(context).colorScheme.surface,
               borderRadius: BorderRadius.circular(16),
               boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? .10 : .025), blurRadius: 9, offset: const Offset(0, 2))],
             ),
             child: Row(children: [
               Icon(p.icon, color: appPalette.icon), const SizedBox(width: 13),
               Expanded(child: Text(p.name, style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700))),
-              if (isNext) SizedBox(width: 58, height: 28, child: Center(child: Text(tr('القادمة'), textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).brightness == Brightness.dark ? appPalette.tone(Color(0xFF9AD8B0)) : green, fontSize: 10, fontWeight: FontWeight.bold)))),
+              if (isNext) SizedBox(width: 58, height: 28, child: Center(child: Text(tr('القادمة'), textAlign: TextAlign.center, style: TextStyle(color: appPalette.icon, fontSize: 10, fontWeight: FontWeight.bold)))),
               Text(_formatTime(p.time), style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.bold)),
             ]),
           );

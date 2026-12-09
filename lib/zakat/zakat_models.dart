@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 const troyOunceGrams = 31.1034768;
 
-double zakatNumber(String text) {
+double zakatNumber(String text) => parseZakatNumber(text) ?? 0;
+
+double? parseZakatNumber(String text) {
+  if (text.trim().isEmpty) return 0;
   var value = text.trim();
   const ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
   for (var i = 0; i < 10; i++) {
@@ -19,7 +22,7 @@ double zakatNumber(String text) {
         : value.replaceAll(',', '.');
   }
   final n = double.tryParse(value);
-  return n != null && n.isFinite && n >= 0 ? n : 0;
+  return n != null && n.isFinite && n >= 0 ? n : null;
 }
 
 enum NisabStandard { egyptianGold21, pureGold24, pureSilver }

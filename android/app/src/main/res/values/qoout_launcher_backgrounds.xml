@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qoout_launcher_bg_00b8b8">#006E6F</color>
+    <color name="qoout_launcher_bg_22747a">#22747A</color>
+    <color name="qoout_launcher_bg_336782">#336782</color>
+    <color name="qoout_launcher_bg_356b58">#356B58</color>
+    <color name="qoout_launcher_bg_4b5c9c">#4B5C9C</color>
+    <color name="qoout_launcher_bg_526676">#526676</color>
+    <color name="qoout_launcher_bg_6fc4ba">#6FC4BA</color>
+    <color name="qoout_launcher_bg_716629">#716629</color>
+    <color name="qoout_launcher_bg_72568f">#72568F</color>
+    <color name="qoout_launcher_bg_83bdd8">#83BDD8</color>
+    <color name="qoout_launcher_bg_846e4c">#846E4C</color>
+    <color name="qoout_launcher_bg_8b4d72">#8B4D72</color>
+    <color name="qoout_launcher_bg_8fc9ad">#8FC9AD</color>
+    <color name="qoout_launcher_bg_9a592f">#9A592F</color>
+    <color name="qoout_launcher_bg_9ba8ea">#9BA8EA</color>
+    <color name="qoout_launcher_bg_a04d4e">#A04D4E</color>
+    <color name="qoout_launcher_bg_a0b9ca">#A0B9CA</color>
+    <color name="qoout_launcher_bg_c3ace6">#C3ACE6</color>
+    <color name="qoout_launcher_bg_d6c37d">#D6C37D</color>
+    <color name="qoout_launcher_bg_dda7c8">#DDA7C8</color>
+    <color name="qoout_launcher_bg_e9af87">#E9AF87</color>
+    <color name="qoout_launcher_bg_f1a6a0">#F1A6A0</color>
+</resources>

@@ -12,13 +12,15 @@ class _ReaderState extends State<IslamicBookReader>
   Database? db;
   int n = 1;
   double size = 23;
-  bool? dark;
+  ThemeMode appearance = ThemeMode.system;
   bool chrome = true;
   final _readingMarkKey = GlobalKey();
   Offset? _readingTapStart;
   Duration _readingTapTime = Duration.zero;
   List<int> marks = [];
   Map<String, dynamic>? page;
+  String _pageText = '';
+  static final _htmlTag = RegExp(r'<[^>]*>');
   String? error;
   late String key;
   bool favorite = false;
@@ -37,7 +39,11 @@ class _ReaderState extends State<IslamicBookReader>
       favorite = (p.getStringList('book_favorites_v1') ?? []).contains(key);
       n = p.getInt('book_position_$key') ?? 1;
       size = (p.getDouble('book_text_size') ?? 23).clamp(14, 44);
-      dark = p.getBool('book_dark');
+      appearance = switch (p.getBool('book_dark')) {
+        true => ThemeMode.dark,
+        false => ThemeMode.light,
+        null => ThemeMode.system,
+      };
       final savedFont = p.getString('book_font');
       if (bookFonts.containsKey(savedFont)) font = savedFont!;
       marks = (p.getStringList('book_marks_$key') ?? [])
@@ -75,6 +81,11 @@ class _ReaderState extends State<IslamicBookReader>
       setState(() {
         n = next;
         page = rows.first;
+        _pageText = '${rows.first['body']}'
+            .replaceAll(_htmlTag, '')
+            .replaceAll('&nbsp;', ' ')
+            .replaceAll('&amp;', '&')
+            .replaceAll('\r', '\n');
       });
       await save();
     }
@@ -109,12 +120,24 @@ class _ReaderState extends State<IslamicBookReader>
     );
   }
 
-  bool get isDark => dark ?? Theme.of(context).brightness == Brightness.dark;
+  bool get isDark => switch (appearance) {
+    ThemeMode.system => Theme.of(context).brightness == Brightness.dark,
+    ThemeMode.light => false,
+    ThemeMode.dark => true,
+  };
+
+  Future<void> saveThemeMode(ThemeMode mode) async {
+    final prefs = await QoootPrefs.instance();
+    if (mode == ThemeMode.system) {
+      await prefs.remove('book_dark');
+    } else {
+      await prefs.setBool('book_dark', mode == ThemeMode.dark);
+    }
+  }
   double? seek;
   Future<void> saveAppearance() async {
     final prefs = await QoootPrefs.instance();
     await prefs.setDouble('book_text_size', size);
-    if (dark != null) await prefs.setBool('book_dark', dark!);
     await prefs.setString('book_font', font);
   }
 
@@ -214,15 +237,17 @@ class _ReaderState extends State<IslamicBookReader>
                     "SELECT rowid AS n, snippet(search,0,'','','…',20) AS title FROM search WHERE search MATCH ? LIMIT 100",
                     [terms],
                   );
-                  if (themed.mounted && request == searchRequest)
+                  if (themed.mounted && request == searchRequest) {
                     update(() {
                       rows = result;
                       searched = true;
                       searchError = null;
                     });
+                  }
                 } catch (_) {
-                  if (themed.mounted && request == searchRequest)
+                  if (themed.mounted && request == searchRequest) {
                     update(() => searchError = 'تعذّر البحث. جرّب كلمة أخرى.');
+                  }
                 }
               }
 
@@ -363,15 +388,16 @@ class _ReaderState extends State<IslamicBookReader>
                                                         ),
                                                       );
                                                       await save();
-                                                      if (themed.mounted)
+                                                      if (themed.mounted) {
                                                         update(
                                                           () =>
                                                               rows.removeAt(i),
                                                         );
+                                                      }
                                                     },
                                                   )
                                                 : const Icon(
-                                                    Icons.chevron_left_rounded,
+                                                    Icons.chevron_right_rounded,
                                                   ),
                                             onTap: () {
                                               Navigator.pop(themed);
@@ -438,26 +464,40 @@ class _ReaderState extends State<IslamicBookReader>
                               padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                               children: [
                                 Card(
-                                  child: SwitchListTile(
-                                    title: const Text(
-                                      'الوضع الليلي',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: InputDecorator(
+                                      decoration: InputDecoration(
+                                        labelText: tr('مظهر القارئ', 'Reader appearance'),
+                                      ),
+                                      child: DropdownButtonHideUnderline(
+                                        child: DropdownButton<ThemeMode>(
+                                          isExpanded: true,
+                                          isDense: true,
+                                          value: appearance,
+                                          items: [
+                                            DropdownMenuItem(
+                                              value: ThemeMode.system,
+                                              child: Text(tr('اتباع مظهر التطبيق', 'Follow app appearance')),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: ThemeMode.light,
+                                              child: Text(tr('فاتح', 'Light')),
+                                            ),
+                                            DropdownMenuItem(
+                                              value: ThemeMode.dark,
+                                              child: Text(tr('داكن', 'Dark')),
+                                            ),
+                                          ],
+                                          onChanged: (mode) {
+                                            if (mode == null || mode == appearance) return;
+                                            setState(() => appearance = mode);
+                                            update(() {});
+                                            unawaited(saveThemeMode(mode));
+                                          },
+                                        ),
                                       ),
                                     ),
-                                    subtitle: const Text('مظهر مريح للقراءة'),
-                                    secondary: Icon(
-                                      isDark
-                                          ? Icons.dark_mode_outlined
-                                          : Icons.light_mode_outlined,
-                                    ),
-                                    value: isDark,
-                                    activeTrackColor: colors.primary,
-                                    onChanged: (value) {
-                                      setState(() => dark = value);
-                                      update(() {});
-                                      unawaited(saveAppearance());
-                                    },
                                   ),
                                 ),
                                 const SizedBox(height: 8),
@@ -712,8 +752,9 @@ class _ReaderState extends State<IslamicBookReader>
                 : GestureDetector(
                     onHorizontalDragEnd: (d) {
                       if (d.primaryVelocity != null &&
-                          d.primaryVelocity!.abs() > 100)
+                          d.primaryVelocity!.abs() > 100) {
                         jump(n + (d.primaryVelocity! > 0 ? 1 : -1));
+                      }
                     },
                     child: SafeArea(
                       top: chrome,
@@ -726,8 +767,9 @@ class _ReaderState extends State<IslamicBookReader>
                         },
                         onPointerMove: (e) {
                           if (_readingTapStart != null &&
-                              (e.position - _readingTapStart!).distance > 12)
+                              (e.position - _readingTapStart!).distance > 12) {
                             _readingTapStart = null;
+                          }
                         },
                         onPointerCancel: (_) {
                           _readingTapStart = null;
@@ -737,14 +779,16 @@ class _ReaderState extends State<IslamicBookReader>
                           _readingTapStart = null;
                           if (start == null ||
                               e.timeStamp - _readingTapTime >
-                                  const Duration(milliseconds: 250))
+                                  const Duration(milliseconds: 250)) {
                             return;
+                          }
                           final box = _readingMarkKey.currentContext
                               ?.findRenderObject();
                           if (box is RenderBox &&
                               (box.localToGlobal(Offset.zero) & box.size)
-                                  .contains(e.position))
+                                  .contains(e.position)) {
                             return;
+                          }
                           toggleChrome();
                         },
                         child: SingleChildScrollView(
@@ -795,12 +839,8 @@ class _ReaderState extends State<IslamicBookReader>
                                     ),
                                     const SizedBox(height: 20),
                                   ],
-                                  SelectableText(
-                                    '${page!['body']}'
-                                        .replaceAll(RegExp(r'<[^>]*>'), '')
-                                        .replaceAll('&nbsp;', ' ')
-                                        .replaceAll('&amp;', '&')
-                                        .replaceAll('\r', '\n'),
+                                  QooutSelectableText(
+                                    _pageText,
                                     textDirection: TextDirection.rtl,
                                     textAlign: TextAlign.justify,
                                     style: TextStyle(

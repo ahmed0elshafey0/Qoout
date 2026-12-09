@@ -9,11 +9,7 @@ class IslamicRadioStation {
   const IslamicRadioStation(this.id, this.name, this.url);
 }
 
-/// Egyptian Holy Quran Radio from Cairo, through an independent HTTPS
-/// audio relay listed by public radio directories.  Unlike the previous stream
-/// URL this endpoint serves audio/mpeg directly instead of redirecting to a
-/// short-lived tokenized URL. It is NOT an official Egyptian broadcaster API
-/// or a guaranteed-availability feed. The card works even if MP3Quran fails.
+/// Direct HTTPS stream published by the Xecod relay for Cairo Quran Radio.
 const egyptianQuranRadioStation = IslamicRadioStation(
   -200,
   'إذاعة القرآن الكريم من القاهرة',

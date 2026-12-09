@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../lib/pages/calendar_page.dart';
+import 'package:qoout/pages/calendar_page.dart';
 
 void main() {
   testWidgets('the Hijri month header follows the selected calendar day',

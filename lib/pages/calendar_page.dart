@@ -1,5 +1,6 @@
 import '../app_palette.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:geocoding/geocoding.dart';
 import '../app_localizations.dart';

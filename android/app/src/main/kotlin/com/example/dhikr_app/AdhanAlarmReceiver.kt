@@ -13,9 +13,12 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 intent.getIntExtra(AdhanNotificationController.EXTRA_NOTIFICATION_ID, -1),
                 intent.getLongExtra("expectedAt", -1L),
             )
+            if (BootScheduleRestoreJob.needsRestore(context)) AdhanAlarmScheduler.restoreUpcoming(context, 1)
         } catch (error: Exception) {
+            AlarmHealth.ignored(context, "adhan", "receiverError")
+            AlarmHealth.logEvent(context, "RECEIVER_ERROR adhan $error")
             Log.e("QooutAdhan", "Cannot deliver adhan", error)
         }
-        ScheduleRefreshService.ensureScheduled(context)
+        topUpAfterReceipt(context)
     }
 }

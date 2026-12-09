@@ -1,7 +1,11 @@
+import 'qoout_svg_icons.dart';
+import 'home_widget_service.dart';
+import 'post_adhan_notification_policy.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'qoout_numerals.dart';
 import 'app_palette.dart';
 import 'qoout_prefs.dart';
 import 'notification_service.dart';
@@ -12,13 +16,6 @@ const salawatSounds = <String, String>{
   'salawat_dakhin': 'هيثم الدخين',
   'salawat_dakhin_ibrahimic': 'هيثم الدخين - الصيغة الابراهيمية',
 };
-const salawatFiles = <String, String>{
-  'peace_on_mohamed_1': 'peace_on_mohamed_1.mp3',
-  'salawat_dakhin': 'peace_on_mohamed_Haitham_Al_Dakhin.mp3',
-  'salawat_dakhin_ibrahimic':
-      'peace_on_mohamed_Haitham_Al_Dakhin_ibrahimic_form.mp3',
-};
-
 final iqamaSettingsChanged = ValueNotifier<int>(0);
 
 class SpokenRemindersPage extends StatefulWidget {
@@ -40,7 +37,7 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
       iqama = false,
       spoken = false;
   String soundChoice = 'system';
-  int lead = 5;
+  int lead = defaultPrayerApproachMinutes;
   final preview = ReminderSoundPreview();
   @override
   void dispose() {
@@ -52,7 +49,7 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
     try {
       await preview.play(recorded);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -60,6 +57,7 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
             ),
           ),
         );
+      }
     }
   }
 
@@ -81,14 +79,14 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
     final p = await QoootPrefs.instance();
     approach = p.getBool('notify_approach_enabled') ?? true;
     iqama = p.getBool('notify_iqama_enabled') ?? true;
-    spoken = p.getBool('notify_salawat_spoken') ?? false;
+    spoken = p.getBool('notify_salawat_spoken') ?? true;
     soundChoice =
         p.getString('notify_salawat_sound') ??
         (spoken ? 'peace_on_mohamed_1' : 'system');
     if (!salawatSounds.containsKey(soundChoice)) soundChoice = 'system';
-    lead = p.getInt('notify_approach_minutes') ?? 5;
+    lead = p.getInt('notify_approach_minutes') ?? defaultPrayerApproachMinutes;
     for (final key in names.keys) {
-      delays[key] = p.getInt('iqama_minutes_$key') ?? 10;
+      delays[key] = p.getInt('iqama_minutes_$key') ?? defaultIqamaMinutes[key]!;
     }
     if (mounted) setState(() => loaded = true);
   }
@@ -107,10 +105,11 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
         windowedKey: 'salawat',
       );
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تعذر تطبيق الصوت. أعد المحاولة.')),
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -124,7 +123,7 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
         if ((approach || iqama) &&
             (p.getDouble('prayer_latitude') == null ||
                 p.getDouble('prayer_longitude') == null)) {
-          if (mounted)
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
@@ -132,11 +131,13 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
                 ),
               ),
             );
+          }
           return;
         }
         await p.setBool('notify_approach_enabled', approach);
         await p.setBool('notify_iqama_enabled', iqama);
         await p.setInt('notify_approach_minutes', lead);
+        await QooutHomeWidgetService.refreshPrayerTimes();
         for (final key in names.keys) {
           await p.setInt('iqama_minutes_$key', delays[key]!);
         }
@@ -163,7 +164,7 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
         }
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -171,6 +172,7 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
             ),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -231,6 +233,7 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
                 minutes('قبل الأذان بـ', lead, (v) => lead = v, maximum: 60),
               SwitchListTile(
                 activeTrackColor: appPalette.icon,
+                secondary: QooutIslamIcon('iqama', color: appPalette.icon),
                 title: const Text('تنبيه إقامة الصلاة'),
                 value: iqama,
                 onChanged: busy ? null : (v) => setState(() => iqama = v),
@@ -242,23 +245,30 @@ class _SpokenRemindersState extends State<SpokenRemindersPage> {
               const Text(
                 'يعمل مع تشغيل تذكير الصلاة على النبي ومواعيده في إعدادات الإشعارات.',
               ),
-              for (final entry in salawatSounds.entries)
-                RadioListTile<String>(
-                  activeColor: appPalette.icon,
-                  title: Text(entry.value),
-                  value: entry.key,
-                  groupValue: soundChoice,
-                  secondary: IconButton(
-                    tooltip: 'معاينة',
-                    icon: Icon(Icons.volume_up, color: appPalette.icon),
-                    onPressed: () => listen(entry.key),
-                  ),
-                  onChanged: busy
-                      ? null
-                      : (v) {
-                          if (v != null) unawaited(chooseSound(v));
-                        },
+              RadioGroup<String>(
+                groupValue: soundChoice,
+                onChanged: (value) {
+                  if (!busy && value != null) {
+                    unawaited(chooseSound(value));
+                  }
+                },
+                child: Column(
+                  children: [
+                    for (final entry in salawatSounds.entries)
+                      RadioListTile<String>(
+                        activeColor: appPalette.icon,
+                        title: Text(entry.value),
+                        value: entry.key,
+                        enabled: !busy,
+                        secondary: IconButton(
+                          tooltip: 'معاينة',
+                          icon: Icon(Icons.volume_up, color: appPalette.icon),
+                          onPressed: () => listen(entry.key),
+                        ),
+                      ),
+                  ],
                 ),
+              ),
             ],
             const SizedBox(height: 16),
             const Text(
@@ -296,21 +306,22 @@ class ReminderSoundPreview {
       await player.stop();
       if (!current()) return;
       if (recorded != 'system') {
-        final file = salawatFiles[recorded];
-        if (file == null) throw StateError('Unknown sound');
-        try {
-          await player.setAsset('sounds/$file');
-        } catch (_) {
-          if (!current()) return;
-          await player.setAsset('sound/$file');
+        final path = await const MethodChannel(
+          'com.qoout/background',
+        ).invokeMethod<String>('getRecordedSoundPath', {'sound': recorded});
+        if (!current()) return;
+        if (path == null) {
+          throw StateError('ملفات الصوت لم تُنزّل بعد');
         }
+        await player.setFilePath(path);
       } else {
         final uri = await const MethodChannel(
           'com.qoout/background',
         ).invokeMethod<String>('getNotificationSoundUri');
         if (!current()) return;
-        if (uri == null || uri.isEmpty)
+        if (uri == null || uri.isEmpty) {
           throw StateError('No system sound configured');
+        }
         await player.setUrl(uri);
       }
       if (!current()) return;
@@ -349,14 +360,15 @@ class _SalawatSoundChoiceRowState extends State<SalawatSoundChoiceRow> {
 
   Future<void> load() async {
     final p = await QoootPrefs.instance();
-    if (mounted)
+    if (mounted) {
       setState(
         () => recorded =
             p.getString('notify_salawat_sound') ??
-            (p.getBool('notify_salawat_spoken') == true
-                ? 'peace_on_mohamed_1'
-                : 'system'),
+            (p.getBool('notify_salawat_spoken') == false
+                ? 'system'
+                : 'peace_on_mohamed_1'),
       );
+    }
   }
 
   @override
@@ -388,7 +400,7 @@ class _SalawatSoundChoiceRowState extends State<SalawatSoundChoiceRow> {
         try {
           await preview.play(recorded);
         } catch (_) {
-          if (context.mounted)
+          if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Text(
@@ -396,6 +408,7 @@ class _SalawatSoundChoiceRowState extends State<SalawatSoundChoiceRow> {
                 ),
               ),
             );
+          }
         }
       },
     ),

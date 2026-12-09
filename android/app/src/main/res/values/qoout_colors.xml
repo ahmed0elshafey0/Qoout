@@ -3,5 +3,5 @@
     <color name="qoout_icon_background">#1F3E33</color>
     <color name="qoout_splash_background">#166A46</color>
     <color name="qoout_logo_bg_green">#166A46</color>
-    <color name="qoout_splash_cyan_background">#006E6F</color>
+    <color name="qoout_hadith_badge_default">#1F3E4E</color>
 </resources>

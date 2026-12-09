@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/library/metadata_queue.dart';
-import '../lib/library/category_icons.dart';
-import '../lib/library/library_style.dart';
-import '../lib/widgets/adhan_delivery_choice.dart';
+import 'package:qoout/library/metadata_queue.dart';
+import 'package:qoout/library/category_icons.dart';
+import 'package:qoout/qoout_svg_icons.dart';
+import 'package:qoout/library/library_style.dart';
+import 'package:qoout/widgets/adhan_delivery_choice.dart';
 
 void main() {
   test('search starts immediately while all background workers are blocked',
@@ -48,7 +49,9 @@ void main() {
     done['first']!.complete();
     await Future<void>.delayed(Duration.zero);
     expect(started.last, 'second');
-    for (final name in ['a', 'b', 'c', 'second']) done[name]!.complete();
+    for (final name in ['a', 'b', 'c', 'second']) {
+      done[name]!.complete();
+    }
     await Future<void>.delayed(Duration.zero);
     expect(started.contains('remaining'), true);
     queue.dispose();
@@ -67,14 +70,21 @@ void main() {
     expect(started, ['bad', 'good']);
     q.dispose();
   });
-  test('every current category maps to a relevant symbol', () {
-    expect(shamelaCategoryIcons.length, 40);
-    expect(shamelaCategoryIcon('books/03__التفسير'), Icons.menu_book_rounded);
-    expect(
-        shamelaCategoryIcon('books/38__الطب'), Icons.medical_services_outlined);
-    expect(shamelaCategoryIcon('books/28__البلدان-والرحلات'),
-        Icons.travel_explore_rounded);
-    expect(shamelaCategoryIcon('unknown'), Icons.category_outlined);
+  test('tafseer and its books use the Quran glyph', () {
+    const path = '03__التفسير';
+    expect(shamelaCategoryGlyph(path, color: Colors.green, size: 24),
+        isA<QooutAyahIcon>());
+    expect(shamelaBookCategoryGlyph(
+      '$shamelaLibraryPath/$path/book.json', color: Colors.green, size: 24,
+    ), isA<QooutAyahIcon>());
+    for (final (path, icon) in [
+      ('38__الطب', Icons.medical_services_outlined),
+      ('28__البلدان-والرحلات', Icons.travel_explore_rounded),
+      ('unknown', Icons.category_outlined),
+    ]) {
+      final glyph = shamelaCategoryGlyph(path, color: Colors.green, size: 24);
+      expect(glyph, isA<Icon>().having((widget) => widget.icon, 'icon', icon));
+    }
   });
   testWidgets('adhan mode is selected by radio tiles and survives rebuild',
       (t) async {

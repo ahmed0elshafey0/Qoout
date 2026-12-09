@@ -37,7 +37,7 @@ public class UpdateDownloadService extends Service {
     public static void stopTransfer(Context c, boolean cancel, Runnable done) {
         stopped=true; HttpURLConnection current=connection;if(current!=null)current.disconnect();
         IO.execute(()->{
-            if(cancel){file(c).delete();prefs(c).edit().clear().commit();}
+            if(cancel){QooutDailyUpdateScheduler.clearDownloadedNotice(c);file(c).delete();prefs(c).edit().clear().commit();}
             else prefs(c).edit().putString("status","USER_PAUSED").commit();
             new Handler(Looper.getMainLooper()).post(done);
         });
@@ -61,6 +61,7 @@ public class UpdateDownloadService extends Service {
                 }
                 if("pause".equals(action)){prefs(this).edit().putString("status","USER_PAUSED").commit();return;}
                 if("start".equals(action)) {
+                    QooutDailyUpdateScheduler.clearDownloadedNotice(this);
                     if(file(this).exists()&&!file(this).delete())throw new IOException("Cannot replace APK");
                     prefs(this).edit().clear().putString("url",url).putString("status","PENDING").commit();
                 }
@@ -95,7 +96,14 @@ public class UpdateDownloadService extends Service {
         } finally {c.disconnect();}
         if(stopped){p.edit().putString("status","USER_PAUSED").commit();return;}
         if(total>0 && f.length()!=total)throw new EOFException("Incomplete APK");
+        String expectedHash = getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
+                .getString("flutter.qoout_download_expected_sha256", "");
+        if (expectedHash == null || !QooutDailyUpdateScheduler.matchesHash(f, expectedHash)) {
+            if (!f.delete()) throw new IOException("Cannot discard invalid APK");
+            throw new IOException("APK SHA-256 mismatch");
+        }
         p.edit().putString("status","SUCCESSFUL").putLong("total",f.length()).commit();
+        QooutDailyUpdateScheduler.downloadCompleted(this, f);
     }
     private HttpURLConnection open(String source,long offset,String validator)throws Exception {
         // Follow HTTPS redirects explicitly so an update never downgrades to HTTP.

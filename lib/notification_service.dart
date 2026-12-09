@@ -1,5 +1,9 @@
+import 'utils/calendar_day.dart';
 import 'dart:io';
+import 'dart:convert';
 import 'timed_reminders.dart';
+import 'floating_adhkar_service.dart';
+import 'post_adhan_notification_policy.dart';
 import 'notification_policy.dart';
 
 import 'package:flutter/services.dart';
@@ -17,6 +21,7 @@ import 'adhan_voice_catalog.dart';
 import 'qoout_prefs.dart';
 import 'device_info_service.dart';
 import 'reminder_schedule.dart';
+import 'reminder_collision_policy.dart';
 import 'quran/khatma_store.dart';
 
 class DhikrNotifications {
@@ -24,8 +29,8 @@ class DhikrNotifications {
   static final DhikrNotifications instance = DhikrNotifications._();
   final FlutterLocalNotificationsPlugin plugin =
       FlutterLocalNotificationsPlugin();
-  static const int _schedulerVersion = 10;
-  static const int notificationLifetimeMs = 20 * 60 * 1000;
+  static const int _schedulerVersion = 20;
+  static const int notificationLifetimeMs = 5 * 60 * 1000;
   static const MethodChannel _reminderChannel =
       MethodChannel('com.qoout/background');
   Future<void> _scheduleQueue = Future<void>.value();
@@ -42,20 +47,23 @@ class DhikrNotifications {
             if (acquired) break;
             await Future<void>.delayed(const Duration(milliseconds: 100));
           }
-          if (!acquired)
+          if (!acquired) {
             throw StateError(
                 'Another scheduler is still running; retry later.');
+          }
         }
         final prefs = await QoootPrefs.instance();
         await prefs.reload();
+        await _migrateReminderTimes(prefs);
         await operation();
       } catch (_) {
         final prefs = await QoootPrefs.instance();
         await prefs.setInt('notify_schedule_refresh_due_ms', 0);
         rethrow;
       } finally {
-        if (acquired)
+        if (acquired) {
           await _reminderChannel.invokeMethod<void>('releaseScheduleLease');
+        }
       }
     });
     _scheduleQueue = next;
@@ -64,6 +72,31 @@ class DhikrNotifications {
 
   Future<void> serializeExternalSchedule(Future<void> Function() operation) =>
       _serializeSchedule(operation);
+
+  Future<void> migrateReminderTimes() => _serializeSchedule(() async {});
+
+  Future<void> _migrateReminderTimes(SharedPreferences prefs) async {
+    const migration = 'notify_default_times_v180_applied';
+    if (prefs.getBool(migration) == true) return;
+    const defaults = {
+      'notify_window_start_hour': 7,
+      'notify_window_start_minute': 0,
+      'notify_window_end_hour': 21,
+      'notify_window_end_minute': 0,
+      'notify_morning_hour': 7,
+      'notify_morning_minute': 30,
+      'notify_friday_kahf_hour': 9,
+      'notify_friday_kahf_minute': 30,
+    };
+    for (final entry in defaults.entries) {
+      if (!await prefs.setInt(entry.key, entry.value)) {
+        throw StateError('Could not migrate reminder time: ${entry.key}');
+      }
+    }
+    if (!await prefs.setBool(migration, true)) {
+      throw StateError('Could not save reminder time migration');
+    }
+  }
 
   String get _timezoneFingerprint =>
       '${tz.local.name}|${DateTime.now().timeZoneOffset.inMinutes}';
@@ -186,8 +219,9 @@ class DhikrNotifications {
       _exactAllowed = false;
     }
     _initialized = true;
-    if (Platform.isAndroid)
+    if (Platform.isAndroid) {
       await _reminderChannel.invokeMethod<void>('ensureScheduleRefresh');
+    }
   }
 
   Future<bool> requestPermission() async {
@@ -237,6 +271,9 @@ class DhikrNotifications {
     }
 
     // Set only missing prayer-related choices even when upgrading an existing install.
+    // New installs default to long notification audio. Preserve
+    // any existing selection; this migration only fills missing keys.
+    await setStringIfMissing('qoout_adhan_delivery', 'notification');
     await setBoolIfMissing('notify_approach_enabled', true);
     await setBoolIfMissing('notify_iqama_enabled', true);
     await setBoolIfMissing('notify_pre_prayer_hadith_enabled', true);
@@ -245,24 +282,26 @@ class DhikrNotifications {
 
     await setBoolIfMissing('notify_morning_enabled', true);
     await setIntIfMissing('notify_morning_hour', 7);
-    await setIntIfMissing('notify_morning_minute', 0);
+    await setIntIfMissing('notify_morning_minute', 30);
     await setIntIfMissing('notify_morning_interval_minutes', 1440);
 
     await setBoolIfMissing('notify_evening_enabled', true);
-    await setIntIfMissing('notify_evening_hour', 17);
-    await setIntIfMissing('notify_evening_minute', 0);
+    await setIntIfMissing('notify_evening_hour', 16);
+    await setIntIfMissing('notify_evening_minute', 30);
     await setIntIfMissing('notify_evening_interval_minutes', 1440);
 
     await setBoolIfMissing('notify_salawat_enabled', true);
+    await setStringIfMissing('notify_salawat_sound', 'peace_on_mohamed_1');
+    await setBoolIfMissing('notify_salawat_spoken', true);
     await setIntIfMissing('notify_salawat_interval_minutes', 180);
-    await setIntIfMissing('notify_window_start_hour', 6);
+    await setIntIfMissing('notify_window_start_hour', 7);
     await setIntIfMissing('notify_window_start_minute', 0);
-    await setIntIfMissing('notify_window_end_hour', 23);
+    await setIntIfMissing('notify_window_end_hour', 21);
     await setIntIfMissing('notify_window_end_minute', 0);
 
     await setBoolIfMissing('notify_friday_kahf_enabled', true);
     await setIntIfMissing('notify_friday_kahf_hour', 9);
-    await setIntIfMissing('notify_friday_kahf_minute', 0);
+    await setIntIfMissing('notify_friday_kahf_minute', 30);
     await setBoolIfMissing('notify_prayer_enabled', false); // obsolete queue
 
     // Voice defaults use the recordings now shipped in Qoout's azan folder.
@@ -320,13 +359,12 @@ class DhikrNotifications {
           category: AndroidNotificationCategory.reminder,
           visibility: NotificationVisibility.public,
           ticker: 'تحديث جديد لتطبيق قُوت',
-          timeoutAfter: notificationLifetimeMs,
           playSound: true,
           icon: '@drawable/ic_stat_qoout',
           styleInformation: BigTextStyleInformation(
             body,
             contentTitle: 'تحديث جديد لتطبيق قُوت',
-            summaryText: 'Qoout Update Center',
+            summaryText: 'Qoout Updates',
           ),
         ),
         iOS: const DarwinNotificationDetails(),
@@ -407,7 +445,7 @@ class DhikrNotifications {
   // active across restarts without filling the rolling notification queue.
   Future<void> _scheduleKhatmaReminder(SharedPreferences prefs) async {
     const id = 190000;
-    await plugin.cancel(id);
+    if (!Platform.isAndroid) await plugin.cancel(id);
     final plan = KhatmaStore.planFromPreferences(prefs);
     if (plan == null || plan.isComplete || !plan.reminderEnabled) {
       await TimedReminders.replace('khatma', []);
@@ -522,6 +560,8 @@ class DhikrNotifications {
         final lon = prefs.getDouble('prayer_longitude');
         if (lat != null && lon != null) {
           await _schedulePrayerContentOnly(lat, lon, prefs);
+          await _scheduleWindowedReminders(prefs, rebuildAll: true);
+          await FloatingAdhkarService.rebuildUnderLease();
         } else {
           await _cancelRange(11000, 11069);
           await TimedReminders.replace('prayer', []);
@@ -538,8 +578,9 @@ class DhikrNotifications {
     required String voice,
   }) async {
     const supported = {'fajr', 'dhuhr', 'asr', 'maghrib', 'isha'};
-    if (!supported.contains(prayerKey))
+    if (!supported.contains(prayerKey)) {
       throw ArgumentError.value(prayerKey, 'prayerKey');
+    }
     final prefs = await QoootPrefs.instance();
     await prefs.setString('azan_mode_$prayerKey', mode);
     await prefs.setString(
@@ -566,7 +607,7 @@ class DhikrNotifications {
 
     const firstId = 310000;
     final replacementIds =
-        List<int>.generate(28, (day) => firstId + day * 5 + prayerIndex);
+        List<int>.generate(36, (day) => firstId + day * 5 + prayerIndex);
     if (!Platform.isAndroid) await _cancelIds(replacementIds);
 
     final lat = prefs.getDouble('prayer_latitude');
@@ -588,7 +629,7 @@ class DhikrNotifications {
       );
 
       if (storedMode != 'off') {
-        for (var day = 0; day < 28; day++) {
+        for (var day = -1; day <= (Platform.isAndroid ? 14 : 7); day++) {
           final date = DateTime(now.year, now.month, now.day + day);
           final times = PrayerTimes(coords, DateComponents.from(date), params);
           final rawTime = switch (prayerKey) {
@@ -601,8 +642,8 @@ class DhikrNotifications {
           final adjusted =
               PrayerTimeAdjustments.apply(rawTime, prayerKey, offsets);
           final when = tz.TZDateTime.from(adjusted, tz.local);
-          if (!when.isAfter(now)) continue;
-          final id = firstId + day * 5 + prayerIndex;
+          if (!when.isAfter(Platform.isAndroid ? now.subtract(const Duration(minutes: 30)) : now) || when.isAfter(now.add(Duration(days: Platform.isAndroid ? 14 : 7)))) continue;
+          final id = firstId + reminderDaySlot(date) * 5 + prayerIndex;
 
           if (Platform.isAndroid) {
             nativeAlarms.add({
@@ -649,7 +690,7 @@ class DhikrNotifications {
     await prefs.setInt('adhan_playback_backend_version', 2);
     final currentDue = prefs.getInt('notify_schedule_refresh_due_ms') ?? 0;
     final adhanDue =
-        DateTime.now().add(const Duration(days: 12)).millisecondsSinceEpoch;
+        DateTime.now().add(Duration(hours: Platform.isAndroid ? 48 : 12)).millisecondsSinceEpoch;
     if (currentDue == 0 || adhanDue < currentDue) {
       await prefs.setInt('notify_schedule_refresh_due_ms', adhanDue);
     }
@@ -675,6 +716,112 @@ class DhikrNotifications {
     await _scheduleSinglePrayerAdhan(prayerKey);
 
     await _schedulePrayerContentOnly(latitude, longitude, prefs);
+    await _scheduleWindowedReminders(prefs, rebuildAll: true);
+    await FloatingAdhkarService.rebuildUnderLease();
+  }
+
+  /// Prayer silence windows are based on adjusted prayer times, not fixed clock hours.
+  /// They are persisted for the native reminder receiver as a second line of defense
+  /// against older pending intents and Android alarms delivered after rescheduling.
+  Future<List<({DateTime start, DateTime end})>> _prayerQuietWindows(
+      SharedPreferences prefs) async {
+    final latitude = prefs.getDouble('prayer_latitude');
+    final longitude = prefs.getDouble('prayer_longitude');
+    if (latitude == null || longitude == null) {
+      final hadWidgetCalendar = prefs.containsKey('qoout_prayer_widget_calendar_v1');
+      if (hadWidgetCalendar) await prefs.remove('qoout_prayer_widget_calendar_v1');
+      if (prefs.containsKey('notify_prayer_quiet_windows_v1')) {
+        await prefs.remove('notify_prayer_quiet_windows_v1');
+        await _refreshNextPrayerWidget();
+      } else if (hadWidgetCalendar) {
+        await _refreshNextPrayerWidget();
+      }
+      return [];
+    }
+    final offsets = PrayerTimeAdjustments.read(prefs);
+    final params = CalculationMethod.egyptian.getParameters()..madhab = Madhab.shafi;
+    final coords = Coordinates(latitude, longitude);
+    final now = DateTime.now();
+    final windows = <({DateTime start, DateTime end})>[];
+    final widgetDays = <List<int>>[];
+    final rawTimes = <PrayerTimes>[
+      for (var day = -1; day <= 16; day++)
+        PrayerTimes(coords, DateComponents.from(
+          DateTime(now.year, now.month, now.day + day),
+        ), params),
+    ];
+    for (var day = -1; day <= 15; day++) {
+      final date = DateTime(now.year, now.month, now.day + day);
+      final times = rawTimes[day + 1];
+      final prayerTimes = <String, DateTime>{
+        'fajr': times.fajr, 'dhuhr': times.dhuhr, 'asr': times.asr,
+        'maghrib': times.maghrib, 'isha': times.isha,
+      };
+      if (Platform.isAndroid) {
+        final adjusted = prayerTimes.map((key, value) =>
+          MapEntry(key, PrayerTimeAdjustments.apply(value, key, offsets)));
+        final sunset = adjusted['maghrib']!;
+        final tomorrowFajr = PrayerTimeAdjustments.apply(rawTimes[day + 2].fajr, 'fajr', offsets);
+        final nightMs = tomorrowFajr.difference(sunset).inMilliseconds;
+        widgetDays.add([
+          date.year * 10000 + date.month * 100 + date.day,
+          adjusted['fajr']!.millisecondsSinceEpoch,
+          times.sunrise.millisecondsSinceEpoch,
+          times.sunrise.add(const Duration(minutes: 20)).millisecondsSinceEpoch,
+          adjusted['dhuhr']!.millisecondsSinceEpoch,
+          adjusted['asr']!.millisecondsSinceEpoch,
+          sunset.millisecondsSinceEpoch,
+          adjusted['isha']!.millisecondsSinceEpoch,
+          sunset.millisecondsSinceEpoch + nightMs ~/ 3,
+          sunset.millisecondsSinceEpoch + nightMs ~/ 2,
+          sunset.millisecondsSinceEpoch + nightMs * 2 ~/ 3,
+        ]);
+      }
+      for (final entry in prayerTimes.entries) {
+        final at = PrayerTimeAdjustments.apply(entry.value, entry.key, offsets);
+        final iqamaMinutes = hasIqamaOn(entry.key, date)
+            ? (prefs.getInt('iqama_minutes_${entry.key}') ?? defaultIqamaMinutes[entry.key]!).clamp(1, 180).toInt()
+            : 0;
+        windows.add((
+          start: at.subtract(const Duration(minutes: 10)),
+          end: at.add(Duration(minutes: iqamaMinutes + 10)),
+        ));
+      }
+    }
+    final calendar = jsonEncode([
+      for (final window in windows)
+        [window.start.millisecondsSinceEpoch, window.end.millisecondsSinceEpoch],
+    ]);
+    var refreshWidgets = false;
+    if (Platform.isAndroid) {
+      final widgetCalendar = jsonEncode({
+        'latitude': latitude,
+        'longitude': longitude,
+        'timezone': _timezoneFingerprint,
+        'days': widgetDays,
+      });
+      if (prefs.getString('qoout_prayer_widget_calendar_v1') != widgetCalendar) {
+        await prefs.setString('qoout_prayer_widget_calendar_v1', widgetCalendar);
+        refreshWidgets = true;
+      }
+    }
+    if (prefs.getString('notify_prayer_quiet_windows_v1') != calendar) {
+      await prefs.setString('notify_prayer_quiet_windows_v1', calendar);
+      refreshWidgets = true;
+    }
+    if (refreshWidgets) await _refreshNextPrayerWidget();
+    return windows;
+  }
+
+  Future<void> _refreshNextPrayerWidget() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _reminderChannel.invokeMethod<void>('refreshNextPrayerWidget');
+    } on PlatformException {
+      // The optional launcher widget must not interrupt prayer scheduling.
+    } on MissingPluginException {
+      // This engine may be running without the Android schedule bridge.
+    }
   }
 
   Future<void> _scheduleWindowedReminders(
@@ -683,11 +830,12 @@ class DhikrNotifications {
     String? onlyGroup,
   }) async {
     final now = tz.TZDateTime.now(tz.local);
-    final startMinute = (prefs.getInt('notify_window_start_hour') ?? 6) * 60 +
-        (prefs.getInt('notify_window_start_minute') ?? 0);
-    final endMinute = (prefs.getInt('notify_window_end_hour') ?? 23) * 60 +
-        (prefs.getInt('notify_window_end_minute') ?? 0);
+    final startMinute = (prefs.getInt('notify_window_start_hour') ?? prefs.getInt('notify_salawat_start_hour') ?? 7) * 60 +
+        (prefs.getInt('notify_window_start_minute') ?? prefs.getInt('notify_salawat_start_minute') ?? 0);
+    final endMinute = (prefs.getInt('notify_window_end_hour') ?? prefs.getInt('notify_salawat_end_hour') ?? 21) * 60 +
+        (prefs.getInt('notify_window_end_minute') ?? prefs.getInt('notify_salawat_end_minute') ?? 0);
 
+    final quietWindows = await _prayerQuietWindows(prefs);
     final patterns = <({
       String key,
       bool enabled,
@@ -703,13 +851,13 @@ class DhikrNotifications {
       (
         key: 'morning',
         enabled: prefs.getBool('notify_morning_enabled') ?? false,
-        idBase: 30000,
+        idBase: 1000000,
         title: 'أذكار الصباح',
         body: 'ابدأ يومك بذكر الله تعالى، واجعل لسانك رطبًا بذكره.',
         interval: (prefs.getInt('notify_morning_interval_minutes') ?? 1440)
             .clamp(10, 1440),
         firstMinute: (prefs.getInt('notify_morning_hour') ?? 7) * 60 +
-            (prefs.getInt('notify_morning_minute') ?? 0),
+            (prefs.getInt('notify_morning_minute') ?? 30),
         channelId: 'dhikr_morning_v2',
         channelName: 'أذكار الصباح',
         payload: 'dhikr_morning',
@@ -717,13 +865,13 @@ class DhikrNotifications {
       (
         key: 'evening',
         enabled: prefs.getBool('notify_evening_enabled') ?? false,
-        idBase: 80000,
+        idBase: 1030000,
         title: 'أذكار المساء',
         body: 'اختم يومك بذكر الله تعالى والطمأنينة.',
         interval: (prefs.getInt('notify_evening_interval_minutes') ?? 1440)
             .clamp(10, 1440),
-        firstMinute: (prefs.getInt('notify_evening_hour') ?? 17) * 60 +
-            (prefs.getInt('notify_evening_minute') ?? 0),
+        firstMinute: (prefs.getInt('notify_evening_hour') ?? 16) * 60 +
+            (prefs.getInt('notify_evening_minute') ?? 30),
         channelId: 'dhikr_evening_v2',
         channelName: 'أذكار المساء',
         payload: 'dhikr_evening',
@@ -731,30 +879,40 @@ class DhikrNotifications {
       (
         key: 'salawat',
         enabled: prefs.getBool('notify_salawat_enabled') ?? false,
-        idBase: 130000,
+        idBase: 1060000,
         title: 'الصلاة على النبي ﷺ',
         body: 'اللهم صل وسلم وبارك على نبينا محمد ﷺ.',
         interval: (prefs.getInt('notify_salawat_interval_minutes') ?? 60)
-            .clamp(10, 1440),
+            .clamp(20, 1440),
         firstMinute: startMinute,
         channelId: 'dhikr_salawat_priority_v3',
         channelName: 'الصلاة على النبي ﷺ',
         payload: 'dhikr',
       ),
     ];
-    // Each reminder group owns an independent queue of up to 80 events.
-    // Keeping a fixed per-group budget means toggling morning never cancels
-    // or rebuilds the evening/salawat queue.
-    const perGroupBudget = 60;
-    DateTime? latestQueued;
-
+    final until = now.add(Duration(days: Platform.isAndroid ? 14 : 7));
+    final adhkarDueMillis = <int>{};
     for (final pattern in patterns) {
-      if (!rebuildAll && onlyGroup != null && pattern.key != onlyGroup)
-        continue;
-      if (!rebuildAll && onlyGroup == null) continue;
+      final daily = pattern.key != 'salawat';
+      final horizon = daily || Platform.isAndroid ? until : now.add(const Duration(hours: 24));
+      // A daily occurrence just before now may still be awaiting the end of quiet time.
+      final earliest = Platform.isAndroid ? now.subtract(const Duration(minutes: 30)) : now;
+      final from = daily ? earliest.subtract(const Duration(days: 1)) : earliest;
+      final candidates = buildReminderOccurrences(
+        now: from, until: horizon, budget: 2400,
+        firstMinute: pattern.firstMinute, intervalMinutes: pattern.interval,
+        windowStartMinute: startMinute, windowEndMinute: endMinute,
+      );
+      final occurrences = applyPrayerQuietTimes(
+        candidates, quietWindows, defer: daily, now: earliest, until: horizon,
+        windowStart: startMinute, windowEnd: endMinute,
+      );
+      if (daily && pattern.enabled) {
+        adhkarDueMillis.addAll(occurrences.map((e) => e.when.millisecondsSinceEpoch));
+      }
+      if (!rebuildAll && pattern.key != onlyGroup && pattern.key != 'salawat') continue;
       final idsKey = 'notify_${pattern.key}_scheduled_ids_v3';
-      await _cancelIds(
-          (prefs.getStringList(idsKey) ?? const []).map(int.parse));
+      if (!Platform.isAndroid) await _cancelIds((prefs.getStringList(idsKey) ?? const []).map(int.parse));
       if (!pattern.enabled) {
         if (Platform.isAndroid) {
           await _reminderChannel.invokeMethod<int>('replaceDhikrReminders', {
@@ -766,21 +924,45 @@ class DhikrNotifications {
         continue;
       }
 
-      final occurrences = buildReminderOccurrences(
-        now: now,
-        firstMinute: pattern.firstMinute,
-        intervalMinutes: pattern.interval,
-        windowStartMinute: startMinute,
-        windowEndMinute: endMinute,
-        budget: perGroupBudget,
-      );
+      final adjustedOccurrences = <ReminderOccurrence>[];
+      for (final occurrence in occurrences) {
+        final shifted = pattern.key == 'salawat'
+            ? separateSalawatFromAdhkar(
+                occurrence.when,
+                adhkarDueMillis,
+                // General adhkar use a separate native queue,
+                // but both queues share the same clock window. Its saved
+                // recurrence lets us stagger even an already-pending alarm.
+                floatingEnabled:
+                    prefs.getBool('notify_floating_adhkar_enabled') ?? false,
+                floatingWindowStartMinute: startMinute,
+                floatingWindowEndMinute: endMinute,
+                floatingIntervalMinutes:
+                    (prefs.getInt('notify_floating_adhkar_interval_minutes') ?? 60)
+                        .clamp(20, 1440).toInt(),
+              )
+            : occurrence.when;
+        // A collision shift must never move the reminder into the prayer
+        // quiet window (where Android's receiver would suppress it anyway).
+        if (quietWindows.any((window) =>
+            !shifted.isBefore(window.start) && shifted.isBefore(window.end))) {
+          continue;
+        }
+        if (shifted.isAfter(horizon)) continue;
+        adjustedOccurrences.add(ReminderOccurrence(
+          when: shifted,
+          maxDelay: occurrence.maxDelay,
+        ));
+      }
       final events = [
-        for (var i = 0; i < occurrences.length; i++)
-          (id: pattern.idBase + i, when: occurrences[i].when),
+        for (var i = 0; i < adjustedOccurrences.length; i++)
+          (id: reminderMinuteId(pattern.idBase, adjustedOccurrences[i].when), when: adjustedOccurrences[i].when),
       ];
       final ids = events.map((event) => event.id).toList(growable: false);
-      await prefs.setStringList(
+      if (!Platform.isAndroid) {
+        await prefs.setStringList(
           idsKey, ids.map((id) => id.toString()).toList());
+      }
       if (Platform.isAndroid) {
         await _reminderChannel.invokeMethod<int>('replaceDhikrReminders', {
           'group': pattern.key,
@@ -788,19 +970,22 @@ class DhikrNotifications {
             for (var i = 0; i < events.length; i++)
               {
                 'id': events[i].id,
+                'atMillis': events[i].when.millisecondsSinceEpoch,
+                'zone': tz.local.name,
                 'year': events[i].when.year,
                 'month': events[i].when.month,
                 'day': events[i].when.day,
                 'hour': events[i].when.hour,
                 'minute': events[i].when.minute,
-                'maxDelayMs': occurrences[i].maxDelay.inMilliseconds,
+                'second': events[i].when.second,
+                'maxDelayMs': adjustedOccurrences[i].maxDelay.inMilliseconds,
                 'title': pattern.title,
                 'body': pattern.body,
                 'payload': pattern.payload,
                 'channelId': pattern.channelId,
                 'channelName': pattern.channelName,
                 if (pattern.key == 'salawat' &&
-                    (prefs.getString('notify_salawat_sound') ?? (prefs.getBool('notify_salawat_spoken') == true ? 'peace_on_mohamed_1' : 'system')) != 'system')
+                    (prefs.getString('notify_salawat_sound') ?? (prefs.getBool('notify_salawat_spoken') == false ? 'system' : 'peace_on_mohamed_1')) != 'system')
                   'soundAsset': prefs.getString('notify_salawat_sound') ?? 'peace_on_mohamed_1',
               },
           ],
@@ -816,33 +1001,15 @@ class DhikrNotifications {
               payload: pattern.payload,
             )));
       }
-      if (events.isNotEmpty &&
-          (latestQueued == null || events.last.when.isBefore(latestQueued))) {
-        latestQueued = events.last.when;
-      }
     }
-
-    final previousDueMs = prefs.getInt('notify_schedule_refresh_due_ms') ?? 0;
-    final previousDue = previousDueMs > now.millisecondsSinceEpoch
-        ? DateTime.fromMillisecondsSinceEpoch(previousDueMs)
-        : null;
-    final calculatedDue = latestQueued == null
-        ? (previousDue ?? DateTime.now().add(const Duration(days: 30)))
-        : latestQueued
-                .subtract(const Duration(hours: 12))
-                .isAfter(now.add(const Duration(hours: 2)))
-            ? latestQueued.subtract(const Duration(hours: 12))
-            : now.add(const Duration(hours: 2));
-    final refreshAt = previousDue != null && previousDue.isBefore(calculatedDue)
-        ? previousDue
-        : calculatedDue;
-    await prefs.setInt(
-        'notify_schedule_refresh_due_ms', refreshAt.millisecondsSinceEpoch);
+    final candidate = now.add(Duration(hours: Platform.isAndroid ? 48 : 12)).millisecondsSinceEpoch;
+    final previous = prefs.getInt('notify_schedule_refresh_due_ms') ?? 0;
+    await prefs.setInt('notify_schedule_refresh_due_ms', earlierRefresh(previous, candidate));
   }
 
   Future<void> _scheduleFridayKahf(SharedPreferences prefs) async {
     const idsKey = 'notify_friday_scheduled_ids_v3';
-    await _cancelIds((prefs.getStringList(idsKey) ?? const []).map(int.parse));
+    if (!Platform.isAndroid) await _cancelIds((prefs.getStringList(idsKey) ?? const []).map(int.parse));
     if (!(prefs.getBool('notify_friday_kahf_enabled') ?? false)) {
       await prefs.setStringList(idsKey, const []);
       await TimedReminders.replace('friday', []);
@@ -850,17 +1017,18 @@ class DhikrNotifications {
     }
 
     final hour = prefs.getInt('notify_friday_kahf_hour') ?? 9;
-    final minute = prefs.getInt('notify_friday_kahf_minute') ?? 0;
+    final minute = prefs.getInt('notify_friday_kahf_minute') ?? 30;
     final today = tz.TZDateTime.now(tz.local);
     final daysUntilFriday = (DateTime.friday - today.weekday) % 7;
     var nextFriday = tz.TZDateTime(tz.local, today.year, today.month,
         today.day + daysUntilFriday, hour, minute);
-    if (!nextFriday.isAfter(today))
+    if (!nextFriday.isAfter(today)) {
       nextFriday = reminderCivilDay(nextFriday, 7, hour: hour, minute: minute);
+    }
     final jobs = <Future<void>>[];
     final nativeEvents = <Map<String, Object>>[];
     final ids = <String>[];
-    for (var week = 0; week < 12; week++) {
+    for (var week = 0; week < (Platform.isAndroid ? 1 : 2); week++) {
       final id = 15000 + week;
       ids.add(id.toString());
       jobs.add(_scheduleOne(
@@ -877,6 +1045,7 @@ class DhikrNotifications {
       ));
     }
     await Future.wait(jobs);
+    for (final event in nativeEvents) { event['repeatDays'] = 7; }
     await TimedReminders.replace('friday', nativeEvents);
     await prefs.setStringList(idsKey, ids);
   }
@@ -909,7 +1078,7 @@ class DhikrNotifications {
       ],
     ];
     final choices = byPrayer[prayerIndex];
-    final dayNumber = date.difference(DateTime(date.year, 1, 1)).inDays;
+    final dayNumber = calendarDayIndex(date);
     return choices[dayNumber % choices.length];
   }
 
@@ -919,21 +1088,30 @@ class DhikrNotifications {
     final params = CalculationMethod.egyptian.getParameters()..madhab = Madhab.shafi;
     const names = {'fajr':'الفجر','dhuhr':'الظهر','asr':'العصر','maghrib':'المغرب','isha':'العشاء'};
     const sounds = {'fajr':'Fajr','dhuhr':'Dhuhr','asr':'Asr','maghrib':'Maghrib','isha':'Isha'};
-    for (final group in ['approach', 'iqama']) {
+    for (final group in ['approach', 'post_adhan', 'iqama']) {
       final events = <Map<String, Object>>[];
-      if (prefs.getBool('notify_${group}_enabled') == true) {
-        for (var day = 0; day < 7; day++) {
+      if (group == 'post_adhan' ? (prefs.getBool('notify_iqama_enabled') == true)
+          : prefs.getBool('notify_${group}_enabled') == true) {
+        for (var day = -1; day <= (Platform.isAndroid ? 14 : 7); day++) {
           final date = DateTime(now.year, now.month, now.day + day);
           final pt = PrayerTimes(Coordinates(latitude, longitude), DateComponents.from(date), params);
           final times = {'fajr':pt.fajr,'dhuhr':pt.dhuhr,'asr':pt.asr,'maghrib':pt.maghrib,'isha':pt.isha};
           var index = 0;
           for (final key in names.keys) {
-            final delay = group == 'approach' ? -(prefs.getInt('notify_approach_minutes') ?? 5)
-                : (prefs.getInt('iqama_minutes_$key') ?? 10);
+            final iqamaDelay = (prefs.getInt('iqama_minutes_$key') ?? defaultIqamaMinutes[key]!).clamp(1, 180).toInt();
             final prayerAt = tz.TZDateTime.from(PrayerTimeAdjustments.apply(times[key]!, key, offsets), tz.local);
-            final when = prayerAt.add(Duration(minutes: delay));
-            final id = (group == 'approach' ? 320000 : 321000) + day * 5 + index++;
-            if (!when.isAfter(now)) continue;
+            // Preserve the slot even when a prayer has no iqama or backup counter.
+            final id = (group == 'approach' ? 320000 : group == 'post_adhan' ? 322000 : 321000) + reminderDaySlot(date) * 5 + index++;
+            if (group != 'approach' && !hasIqamaOn(key, date)) continue;
+            final fridayApproach = group == 'approach' &&
+                key == 'dhuhr' && date.weekday == DateTime.friday;
+            final tz.TZDateTime? when = group == 'post_adhan'
+                ? PostAdhanNotificationPolicy.firstVisibleAt(prayerAt, iqamaDelay)
+                : prayerAt.add(Duration(minutes: group == 'approach'
+                    ? -(prefs.getInt('notify_approach_minutes') ?? defaultPrayerApproachMinutes)
+                    : iqamaDelay));
+            // Short iqama intervals can still show a counter on playback completion.
+            if (when == null || !when.isAfter(Platform.isAndroid ? now.subtract(const Duration(minutes: 30)) : now) || when.isAfter(now.add(Duration(days: Platform.isAndroid ? 14 : 7)))) continue;
             // The approach notification is intentionally location-free.
             // The platform shows its live red countdown via countdownToMillis;
             // the hadith starts directly after the prayer's displayed time.
@@ -944,21 +1122,30 @@ class DhikrNotifications {
               'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة',
             ];
             final dateLabel = '${hijri.hDay.toString().padLeft(2, '0')} '
-                '${hijriMonths[hijri.hMonth - 1]} ${hijri.hYear} هـ';
+                '${hijriMonths[hijri.hMonth - 1]}';
             final hour12 = prayerAt.hour % 12 == 0 ? 12 : prayerAt.hour % 12;
             final clock = '${hour12.toString().padLeft(2, '0')}:'
                 '${prayerAt.minute.toString().padLeft(2, '0')} '
                 '${prayerAt.hour < 12 ? 'ص' : 'م'}';
             events.add({...TimedReminders.event(id:id, when:when,
               title: group == 'approach'
-                  ? '$dateLabel | اقترب موعد صلاة ${names[key]}'
+                  ? (fridayApproach ? 'اقتربت صلاة الجمعة' : '$dateLabel | صلاة ${names[key]}')
+                  : group == 'post_adhan' ? 'من الأذان إلى إقامة صلاة ${names[key]}'
                   : 'موعد إقامة صلاة ${names[key]}',
               body: group == 'approach'
-                  ? '${names[key]}، $clock\n${_hadithForPrayer(index - 1, date)}'
+                  ? '${fridayApproach ? 'الجمعة' : names[key]}، $clock\n${_hadithForPrayer(index - 1, date)}'
+                  : group == 'post_adhan' ? 'مضى من أذان ${names[key]}، الإقامة بعد $iqamaDelay دقيقة'
                   : 'حان موعد الإقامة حسب المدة التي حددتها',
-              channelId:'qoout_spoken_reminders_v1', channelName:'التنبيهات الصوتية',
-              payload:'prayer', maxDelay:const Duration(minutes:2)),
-              'soundAsset': group == 'approach' ? sounds[key]! : 'Iqama',
+              channelId: group == 'post_adhan' ? 'qoout_post_adhan_elapsed_v1' : 'qoout_spoken_reminders_v1',
+              channelName: group == 'post_adhan' ? 'الوقت بين الأذان والإقامة' : 'التنبيهات الصوتية',
+              payload:'prayer', maxDelay: group == 'post_adhan'
+                  ? Duration(minutes: iqamaDelay - 5) : const Duration(minutes:2)),
+              if (group != 'post_adhan') 'soundAsset': group == 'approach' ? (fridayApproach ? 'jumma' : sounds[key]!) : 'Iqama',
+              if (group == 'post_adhan') 'maxDelayMs': Duration(minutes: iqamaDelay - 5).inMilliseconds,
+              if (group != 'approach') 'countUpFromMillis': prayerAt.millisecondsSinceEpoch,
+              if (group != 'approach') 'countUntilMillis': prayerAt.add(Duration(minutes: iqamaDelay)).millisecondsSinceEpoch,
+              if (group == 'iqama') 'counterTitle': 'من الأذان إلى إقامة صلاة ${names[key]}',
+              if (group == 'iqama') 'counterBody': 'مضى من أذان ${names[key]}، الإقامة بعد $iqamaDelay دقيقة',
               // Approach reminders show a live countdown to the adhan time.
               if (group == 'approach') 'countdownToMillis': prayerAt.millisecondsSinceEpoch});
           }
@@ -978,6 +1165,8 @@ class DhikrNotifications {
     double longitude,
     SharedPreferences prefs,
   ) async {
+    // Reflect manual prayer-time and iqama changes in the native quiet-window guard.
+    await _prayerQuietWindows(prefs);
     await _scheduleSpokenPrayerAlerts(latitude, longitude, prefs);
     // The old plugin IDs are never used by the native prayer/adhan queues.
     // Migrating them once avoids 270 unnecessary platform-channel calls on
@@ -1068,6 +1257,8 @@ class DhikrNotifications {
       await prefs.setInt('notify_prayer_lead_minutes', leadMinutes);
     }
     await _schedulePrayerContentOnly(latitude, longitude, prefs);
+    await _scheduleWindowedReminders(prefs, rebuildAll: true);
+    await FloatingAdhkarService.rebuildUnderLease();
   }
 
   Future<void> _scheduleAdhanAlerts(
@@ -1098,9 +1289,8 @@ class DhikrNotifications {
     final systemNotificationJobs = <Future<void>>[];
     final nativeAdhanAlarms = <Map<String, Object>>[];
 
-    // Keep a rolling 28-day queue. Android exact alarms start the dedicated
-    // foreground media-playback service when each prayer time arrives.
-    for (var day = 0; day < 28; day++) {
+    // Native code registers seven days and retains the remaining predictions on disk.
+    for (var day = -1; day <= (Platform.isAndroid ? 14 : 7); day++) {
       final date = DateTime(now.year, now.month, now.day + day);
       final times = PrayerTimes(coords, DateComponents.from(date), params);
       final prayerTimes = <String, DateTime>{
@@ -1119,8 +1309,8 @@ class DhikrNotifications {
         if (mode == 'off') continue;
 
         final when = tz.TZDateTime.from(prayerTimes[prayer.key]!, tz.local);
-        if (!when.isAfter(now)) continue;
-        final id = firstId + day * 5 + index;
+        if (!when.isAfter(Platform.isAndroid ? now.subtract(const Duration(minutes: 30)) : now) || when.isAfter(now.add(Duration(days: Platform.isAndroid ? 14 : 7)))) continue;
+        final id = firstId + reminderDaySlot(date) * 5 + index;
 
         if (Platform.isAndroid) {
           final voice = mode == 'system'
@@ -1172,33 +1362,10 @@ class DhikrNotifications {
     await prefs.setInt('adhan_playback_backend_version', 2);
     final currentDue = prefs.getInt('notify_schedule_refresh_due_ms') ?? 0;
     final adhanDue =
-        DateTime.now().add(const Duration(days: 12)).millisecondsSinceEpoch;
+        DateTime.now().add(Duration(hours: Platform.isAndroid ? 48 : 12)).millisecondsSinceEpoch;
     if (currentDue == 0 || adhanDue < currentDue) {
       await prefs.setInt('notify_schedule_refresh_due_ms', adhanDue);
     }
-  }
-
-  /// Migrates only Flutter-managed reminder channels to their new high-importance
-  /// IDs. Native Adhan alarms and the Adhan playback service are intentionally
-  /// left untouched.
-  Future<void> _migrateHeadsUpReminderChannelsIfNeeded(
-    SharedPreferences prefs,
-  ) async {
-    if ((prefs.getInt('qoout_heads_up_channels_version') ?? 0) >= 2) return;
-    await initialize();
-
-    // Rebuild only reminder queues so already-scheduled notifications move
-    // from legacy channel IDs to the new heads-up-capable channels.
-    await _scheduleWindowedReminders(prefs, rebuildAll: true);
-    await _scheduleFridayKahf(prefs);
-    await _scheduleKhatmaReminder(prefs);
-
-    final lat = prefs.getDouble('prayer_latitude');
-    final lon = prefs.getDouble('prayer_longitude');
-    if (lat != null && lon != null) {
-      await _schedulePrayerContentOnly(lat, lon, prefs);
-    }
-    await prefs.setInt('qoout_heads_up_channels_version', 2);
   }
 
   Future<void> rescheduleSavedSettingsIfNeeded({bool force = false}) =>
@@ -1222,7 +1389,6 @@ class DhikrNotifications {
     ]) {
       if (!prefs.containsKey(key)) await prefs.setBool(key, true);
     }
-    await _migrateHeadsUpReminderChannelsIfNeeded(prefs);
     var migratedVoicePreference = false;
     for (final prayer in const ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) {
       final key = 'azan_voice_$prayer';
@@ -1252,7 +1418,9 @@ class DhikrNotifications {
         refreshDue > now &&
         prefs.getString('notify_schedule_timezone_v5') ==
             _timezoneFingerprint &&
-        prefs.getBool('notify_schedule_exact_v5') == _exactAllowed) return;
+        prefs.getBool('notify_schedule_exact_v5') == _exactAllowed) {
+      return;
+    }
 
     // Fresh installs that have never configured reminders do not need the
     // notification plugin or a large batch of no-op cancel calls at startup.
@@ -1310,17 +1478,13 @@ class DhikrNotifications {
     // This remains one native call instead of thousands of per-ID cancellations.
     if (!Platform.isAndroid ||
         (prefs.getInt('notify_scheduler_schema_version') ?? 0) <
-            _schedulerVersion) {
+            14) {
       await plugin
           .cancelAllPendingNotifications(); // One-time legacy migration.
     }
     if (Platform.isAndroid) {
       await _reminderChannel.invokeMethod<void>('ensureScheduleRefresh');
     }
-
-    await _scheduleWindowedReminders(prefs, rebuildAll: true);
-    await _scheduleFridayKahf(prefs);
-    await _scheduleKhatmaReminder(prefs);
 
     final lat = prefs.getDouble('prayer_latitude');
     final lon = prefs.getDouble('prayer_longitude');
@@ -1332,8 +1496,14 @@ class DhikrNotifications {
       await TimedReminders.replace('prayer', []);
       await TimedReminders.replace('approach', []);
       await TimedReminders.replace('iqama', []);
+      await TimedReminders.replace('post_adhan', []);
     }
 
+    await _scheduleWindowedReminders(prefs, rebuildAll: true);
+    await _scheduleFridayKahf(prefs);
+    await _scheduleKhatmaReminder(prefs);
+
+    await FloatingAdhkarService.rebuildUnderLease();
     await prefs.setInt('notify_scheduler_schema_version', _schedulerVersion);
     await prefs.setString('notify_schedule_timezone_v5', _timezoneFingerprint);
     await prefs.setBool('notify_schedule_exact_v5', _exactAllowed);
@@ -1341,7 +1511,7 @@ class DhikrNotifications {
     await prefs.setInt('adhan_playback_backend_version', 2);
     final currentDue = prefs.getInt('notify_schedule_refresh_due_ms') ?? 0;
     final adhanDue =
-        DateTime.now().add(const Duration(days: 12)).millisecondsSinceEpoch;
+        DateTime.now().add(Duration(hours: Platform.isAndroid ? 48 : 12)).millisecondsSinceEpoch;
     if (currentDue == 0 || adhanDue < currentDue) {
       await prefs.setInt('notify_schedule_refresh_due_ms', adhanDue);
     }

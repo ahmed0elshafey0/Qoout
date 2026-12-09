@@ -1,7 +1,8 @@
 import '../app_palette.dart';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../app_localizations.dart';
@@ -138,11 +139,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: AlignmentDirectional.topStart,
-                end: AlignmentDirectional.bottomEnd,
-                colors: [appPalette.tone(Color(0xFF3E5646)), appPalette.tone(Color(0xFF166A46))],
-              ),
+              gradient: appPalette.featureCardGradient,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(
@@ -216,7 +213,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
               controller: _detailsController,
               minLines: 5,
               maxLines: 9,
-              maxLength: 2000,
+              maxLength: 25000,
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(
                 labelText: tr('تفاصيل المشكلة', 'Issue details'),

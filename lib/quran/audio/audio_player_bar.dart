@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import '../../qoout_svg_icons.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../qoout_numerals.dart';
 
 import '../../app_localizations.dart';
 import '../reader_palette.dart';
@@ -49,7 +51,12 @@ class QuranAudioPlayerBar extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              if (c.active) const SizedBox(width: 22),
+                              QooutIslamIcon(
+                                c.mukhtasar ? 'listening' : 'qari',
+                                color: p.accent,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
                                   c.mukhtasar ? tr('المختصر الصوتي', 'Audio Mukhtasar') : c.reciter.label,
@@ -183,12 +190,7 @@ class QuranAudioPlayerBar extends StatelessWidget {
                       backgroundColor: p.accent.withValues(alpha: .2),
                       value: c.loading
                           ? c.download?.progress
-                          : c.duration.inMilliseconds > 0
-                          ? (c.position.inMilliseconds /
-                                    c.duration.inMilliseconds)
-                                .clamp(0.0, 1.0)
-                                .toDouble()
-                          : 0,
+                          : c.playbackProgress,
                     ),
                   ),
                 ],

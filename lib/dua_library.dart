@@ -1,7 +1,9 @@
 import 'app_palette.dart';
+import 'qoout_svg_icons.dart';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'qoout_numerals.dart';
 import 'fast_page_route.dart';
 import 'package:flutter/services.dart';
 
@@ -11,7 +13,6 @@ part 'dua_library_parts/reader_page.dart';
 part 'dua_library_parts/data_and_search.dart';
 part 'dua_library_parts/widgets.dart';
 
-const Color _duaAccent = Color(0xFF846D4A);
 Color get _duaGreen => appPalette.tone(Color(0xFF166A46));
 const String _duasAsset = 'assets/duas/duas.json';
 const MethodChannel _duaShareChannel = MethodChannel('com.qoout/share');
@@ -54,10 +55,8 @@ class DuaLibraryShortcut extends StatelessWidget {
                     : const Color(0xFFE9F2EC),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(
-                Icons.volunteer_activism_outlined,
-                color: appPalette.icon,
-                size: 25,
+              child: Center(
+                child: QooutIslamIcon('dua-sitting', color: appPalette.icon, size: 25),
               ),
             ),
             const SizedBox(width: 12),
@@ -86,9 +85,7 @@ class DuaLibraryShortcut extends StatelessWidget {
               ),
             ),
             Icon(
-              isEnglish
-                  ? Icons.chevron_right_rounded
-                  : Icons.chevron_left_rounded,
+              Icons.chevron_right_rounded,
               color: colors.onSurfaceVariant,
             ),
           ],
@@ -177,14 +174,7 @@ class _DuaLibraryPageState extends State<DuaLibraryPage> {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(19),
-                        gradient: LinearGradient(
-                          colors: [
-                            appPalette.tone(Color(0xFF3E5646)),
-                            appPalette.tone(Color(0xFF166A46)),
-                          ],
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
-                        ),
+                        gradient: appPalette.featureCardGradient,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

@@ -7,20 +7,22 @@ import 'package:qoout/zakat/zakat_models.dart';
 import 'package:qoout/zakat/zakat_market.dart';
 
 Map<String, dynamic> zakatTestJson(Uri uri) {
-  if (uri.path.endsWith('/XAU'))
+  if (uri.path.endsWith('/XAU')) {
     return {
       'symbol': 'XAU',
       'currency': 'USD',
       'price': 3110.34768,
       'updatedAt': '2026-11-13T12:00:00Z'
     };
-  if (uri.path.endsWith('/XAG'))
+  }
+  if (uri.path.endsWith('/XAG')) {
     return {
       'symbol': 'XAG',
       'currency': 'USD',
       'price': 31.1034768,
       'updatedAt': '2026-11-13T12:00:00Z'
     };
+  }
   return {
     'date': '2026-11-13',
     'usd': {
@@ -66,6 +68,13 @@ ZakatCalculation calculation(
         hawlCompleted: hawl);
 
 void main() {
+  test('malformed amount is distinct from a blank or explicit zero', () {
+    expect(parseZakatNumber('١٠٠٫٥٫٢'), isNull);
+    expect(parseZakatNumber('١٠٠٫٥'), 100.5);
+    expect(parseZakatNumber(''), 0);
+    expect(parseZakatNumber('٠'), 0);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
   test('Arabic, Persian and international numeric input', () {
@@ -201,8 +210,9 @@ void main() {
     final urls = <String>[];
     final service = ZakatMarketService(fetchJson: (u) async {
       urls.add(u.toString());
-      if (u.host != 'latest.currency-api.pages.dev')
+      if (u.host != 'latest.currency-api.pages.dev') {
         throw const SocketException('unavailable');
+      }
       return zakatTestJson(u);
     });
     final s = (await service.refresh()).snapshot;

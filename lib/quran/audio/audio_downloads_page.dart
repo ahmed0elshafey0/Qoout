@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../../qoout_numerals.dart';
 import 'package:qcf_quran/qcf_quran.dart';
 import '../../app_localizations.dart';
 import '../reader_palette.dart';
@@ -31,7 +32,7 @@ class _DownloadsState extends State<QuranAudioDownloadsPage> {
     try {
       final result = await QuranAudioDownloads.channel
           .invokeListMethod<dynamic>('list');
-      if (mounted)
+      if (mounted) {
         setState(() {
           items = (result ?? [])
               .map((e) => Map<String, dynamic>.from(e as Map))
@@ -39,12 +40,14 @@ class _DownloadsState extends State<QuranAudioDownloadsPage> {
           error = null;
           loading = false;
         });
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           error = tr('تعذر قراءة التنزيلات', 'Unable to read downloads');
           loading = false;
         });
+      }
     }
   }
 
@@ -78,20 +81,22 @@ class _DownloadsState extends State<QuranAudioDownloadsPage> {
       final controller = QuranAudioController.instance;
       if (controller.active &&
           controller.reciter.id == item['reader'] &&
-          controller.current?.surah == item['surah'])
+          controller.current?.surah == item['surah']) {
         await controller.close();
+      }
       await QuranAudioDownloads.channel.invokeMethod<void>('delete', {
         'reader': item['reader'],
         'surah': item['surah'],
       });
       await load();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(tr('تعذر حذف الملف', 'Unable to delete file')),
           ),
         );
+      }
     }
   }
 
@@ -147,8 +152,10 @@ class _DownloadsState extends State<QuranAudioDownloadsPage> {
                       Navigator.pop(context);
                       openSurah?.call(surah);
                     } catch (_) {
-                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('تعذر اختيار التلاوة، أعد المحاولة')));
+                      }
                     } finally { opening = false; }
                   },
                   contentPadding: const EdgeInsetsDirectional.fromSTEB(

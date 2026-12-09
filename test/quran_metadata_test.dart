@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/quran/hizb_markers.dart';
-import '../lib/quran/reader_typography.dart';
+import 'package:qoout/quran/hizb_markers.dart';
+import 'package:qoout/quran/reader_typography.dart';
 
 void main() {
   test('all 60 hizbs include four distinct rub boundaries', () {

@@ -8,10 +8,12 @@ class QooutLogo extends StatelessWidget {
     this.size = 52,
     this.circular = false,
     this.homeHeader = false,
+    this.useAccentBackground = false,
   });
   final double size;
   final bool circular;
   final bool homeHeader;
+  final bool useAccentBackground;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -21,7 +23,9 @@ class QooutLogo extends StatelessWidget {
       height: size,
       padding: EdgeInsets.all(size * .15),
       decoration: BoxDecoration(
-        color: homeHeader
+        color: useAccentBackground
+            ? appPalette.homeLogoBackground
+            : homeHeader
             ? (appPalette.cyan
                   ? const Color(0xFF006E6F)
                   : const Color(0xFF166A46))
@@ -33,7 +37,7 @@ class QooutLogo extends StatelessWidget {
         'assets/branding/qoout_logo.svg',
         fit: BoxFit.contain,
         colorFilter: ColorFilter.mode(
-          !homeHeader && (appPalette.dark || appPalette.light == 'gold')
+          !useAccentBackground && !homeHeader && (appPalette.dark || appPalette.accentOverride != null)
               ? appPalette.icon
               : Colors.white,
           BlendMode.srcIn,
@@ -48,5 +52,5 @@ class ProfileAvatar extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) =>
-      QooutLogo(size: size, circular: true, homeHeader: true);
+      QooutLogo(size: size, circular: true, useAccentBackground: true);
 }

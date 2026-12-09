@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -7,6 +8,7 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -48,12 +50,285 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+        </activity>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_166a46"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_846e4c"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_846e4c"
+            android:roundIcon="@drawable/qoout_launcher_846e4c">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_00b8b8"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_00b8b8"
+            android:roundIcon="@drawable/qoout_launcher_00b8b8">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_356b58"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_356b58"
+            android:roundIcon="@drawable/qoout_launcher_356b58">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_22747a"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_22747a"
+            android:roundIcon="@drawable/qoout_launcher_22747a">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_336782"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_336782"
+            android:roundIcon="@drawable/qoout_launcher_336782">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_4b5c9c"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_4b5c9c"
+            android:roundIcon="@drawable/qoout_launcher_4b5c9c">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_72568f"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_72568f"
+            android:roundIcon="@drawable/qoout_launcher_72568f">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_8b4d72"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_8b4d72"
+            android:roundIcon="@drawable/qoout_launcher_8b4d72">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_a04d4e"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_a04d4e"
+            android:roundIcon="@drawable/qoout_launcher_a04d4e">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_9a592f"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_9a592f"
+            android:roundIcon="@drawable/qoout_launcher_9a592f">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_716629"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_716629"
+            android:roundIcon="@drawable/qoout_launcher_716629">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_526676"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_526676"
+            android:roundIcon="@drawable/qoout_launcher_526676">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_8fc9ad"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_8fc9ad"
+            android:roundIcon="@drawable/qoout_launcher_8fc9ad">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_6fc4ba"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_6fc4ba"
+            android:roundIcon="@drawable/qoout_launcher_6fc4ba">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_83bdd8"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_83bdd8"
+            android:roundIcon="@drawable/qoout_launcher_83bdd8">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_9ba8ea"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_9ba8ea"
+            android:roundIcon="@drawable/qoout_launcher_9ba8ea">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_c3ace6"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_c3ace6"
+            android:roundIcon="@drawable/qoout_launcher_c3ace6">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_dda7c8"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_dda7c8"
+            android:roundIcon="@drawable/qoout_launcher_dda7c8">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_f1a6a0"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_f1a6a0"
+            android:roundIcon="@drawable/qoout_launcher_f1a6a0">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_e9af87"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_e9af87"
+            android:roundIcon="@drawable/qoout_launcher_e9af87">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_d6c37d"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_d6c37d"
+            android:roundIcon="@drawable/qoout_launcher_d6c37d">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name="com.example.dhikr_app.Launcher_a0b9ca"
+            android:targetActivity="com.example.dhikr_app.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/qoout_launcher_a0b9ca"
+            android:roundIcon="@drawable/qoout_launcher_a0b9ca">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <service android:name="com.example.dhikr_app.ScheduleRefreshService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <service android:name="com.example.dhikr_app.BootScheduleRestoreJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <!-- The exact alarm launches a dedicated media-playback foreground service. -->
         <service
             android:name="com.example.dhikr_app.AdhanPlaybackService"
@@ -61,8 +336,19 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="mediaPlayback" />
+        <service
+            android:name="com.example.dhikr_app.QooutAudioDownloadJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true" />
         <service android:name="com.example.dhikr_app.ReminderSoundService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name="com.example.dhikr_app.QooutLauncherIconUpgradeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name="com.example.dhikr_app.AdhanAlarmReceiver" android:exported="false" />
+        <receiver android:name="com.example.dhikr_app.ScheduleTopUpReceiver" android:exported="false" />
+        <receiver android:name="com.example.dhikr_app.PrayerCounterDismissReceiver" android:exported="false" />
         <receiver android:name="com.example.dhikr_app.DhikrReminderReceiver" android:exported="false" />
         <receiver android:name="com.example.dhikr_app.DhikrReminderClockReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
@@ -79,7 +365,7 @@
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
             </intent-filter>
         </receiver>
-        <!-- Daily 10 AM update checker; independent of the Adhan alarm/audio pipeline. -->
+        <!-- Four-hour update checker; independent of the Adhan alarm/audio pipeline. -->
         <receiver android:name="com.example.dhikr_app.QooutDailyUpdateCheckReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name="com.example.dhikr_app.QooutDailyUpdateBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
@@ -90,20 +376,51 @@
             </intent-filter>
         </receiver>
         <!-- Android home-screen widgets. Their cached content is updated by Flutter's widget bridge. -->
-        <receiver android:name="com.example.dhikr_app.QooutDashboardWidgetProvider" android:enabled="true" android:exported="true" android:permission="android.permission.BIND_APPWIDGET" android:label="قُوت - الرئيسية">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qoout_dashboard_widget_info" />
+        <receiver android:name="com.example.dhikr_app.QooutDateWidgetProvider"
+            android:exported="false"
+            android:label="قُوت - التاريخ الهجري والميلادي">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qoout_date_widget_info" />
         </receiver>
         <receiver android:name="com.example.dhikr_app.QooutHadithWidgetProvider" android:enabled="true" android:exported="true" android:permission="android.permission.BIND_APPWIDGET" android:label="قُوت - حديث اليوم">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/qoout_hadith_widget_info" />
         </receiver>
-        <receiver android:name="com.example.dhikr_app.QooutPrayerWidgetProvider" android:enabled="true" android:exported="true" android:permission="android.permission.BIND_APPWIDGET" android:label="قُوت - مواقيت الصلاة">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qoout_prayer_widget_info" />
+        <receiver android:name="com.example.dhikr_app.QooutNextPrayerWidgetProvider"
+            android:exported="false"
+            android:label="قُوت - المتبقي للصلاة القادمة">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qoout_next_prayer_widget_info" />
+        </receiver>
+        <receiver android:name="com.example.dhikr_app.QooutPrayerTimesWidgetProvider"
+            android:exported="false"
+            android:label="قُوت - مواقيت الصلاة">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/qoout_prayer_times_widget_info" />
         </receiver>
         <!-- Adhan queue restores only through DhikrReminderClockReceiver (goAsync),
-             avoiding a second synchronous 28-day restore at every boot/update. -->
+             avoiding a second synchronous queue restore at every boot/update. -->
         <receiver android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" android:exported="false" />
         <receiver android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver" android:exported="false">
             <intent-filter>
@@ -134,6 +451,15 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- OEM settings packages used to resolve the optional Auto-start link. -->
+        <package android:name="com.asus.mobilemanager" />
+        <package android:name="com.coloros.safecenter" />
+        <package android:name="com.huawei.systemmanager" />
+        <package android:name="com.miui.securitycenter" />
+        <package android:name="com.oneplus.security" />
+        <package android:name="com.oppo.safe" />
+        <package android:name="com.transsion.phonemaster" />
+        <package android:name="com.vivo.permissionmanager" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

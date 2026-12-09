@@ -6,6 +6,67 @@ Future<void> _ensureInitialPrayerLocation(BuildContext context) =>
       context,
     ).whenComplete(() => _initialPrayerLocationTask = null);
 
+Future<Position> _readPrayerPosition() async {
+  try {
+    return await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.medium,
+        timeLimit: Duration(seconds: 12),
+      ),
+    );
+  } on TimeoutException {
+    if (!Platform.isAndroid) rethrow;
+    return Geolocator.getCurrentPosition(
+      locationSettings: AndroidSettings(
+        forceLocationManager: true,
+        accuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 45),
+      ),
+    );
+  }
+}
+
+Future<String> _prayerPlaceLabel(double latitude, double longitude) async {
+  final saved = await _savedPrayerPlaceName(latitude, longitude);
+  if (saved != null && saved.trim().isNotEmpty) return saved;
+  final language = isEnglish ? 'en' : 'ar';
+  final key = 'prayer_gps_label_$language';
+  final fallback = '${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)}';
+  final prefs = await QoootPrefs.instance();
+  try {
+    final cached = jsonDecode(prefs.getString(key) ?? 'null');
+    if (cached is List && cached.length == 3 &&
+        cached[0] == latitude && cached[1] == longitude &&
+        cached[2] is String && (cached[2] as String).isNotEmpty) {
+      return cached[2] as String;
+    }
+  } catch (_) {
+    // An unreadable cache does not affect the saved coordinates.
+  }
+  try {
+    final marks = await _placemarksInAppLanguage(latitude, longitude)
+        .timeout(const Duration(seconds: 3));
+    if (marks.isEmpty) return fallback;
+    final place = marks.first;
+    final name = [place.locality, place.subAdministrativeArea, place.administrativeArea]
+        .whereType<String>()
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toSet()
+        .join(language == 'en' ? ', ' : '، ');
+    if (name.isEmpty) return fallback;
+    if (prefs.getDouble('prayer_latitude') == latitude &&
+        prefs.getDouble('prayer_longitude') == longitude &&
+        prefs.getString('prayer_location_source') == 'gps') {
+      await prefs.setString(key, jsonEncode([latitude, longitude, name]));
+      unawaited(QooutHomeWidgetService.refreshPrayerTimes());
+    }
+    return name;
+  } catch (_) {
+    return fallback;
+  }
+}
+
 Future<void> _savePrayerPlace(
   double latitude,
   double longitude, {
@@ -35,25 +96,28 @@ Future<void> _savePrayerPlace(
 Future<String?> _savedPrayerPlaceName(double latitude, double longitude) async {
   final prefs = await QoootPrefs.instance();
   if (prefs.getDouble('prayer_latitude') != latitude ||
-      prefs.getDouble('prayer_longitude') != longitude)
+      prefs.getDouble('prayer_longitude') != longitude) {
     return null;
+  }
   final source = prefs.getString('prayer_location_source');
   if (source != 'manual' && source != 'cairo_default') return null;
   final name = prefs.getString(
     isEnglish ? 'prayer_location_name_en' : 'prayer_location_name_ar',
   );
-  if (source == 'cairo_default')
+  if (source == 'cairo_default') {
     return isEnglish
         ? 'Cairo · default location'
         : 'القاهرة · الموقع الافتراضي';
+  }
   return name;
 }
 
 Future<void> _askInitialPrayerLocation(BuildContext context) async {
   final prefs = await QoootPrefs.instance();
   if (prefs.getDouble('prayer_latitude') != null &&
-      prefs.getDouble('prayer_longitude') != null)
+      prefs.getDouble('prayer_longitude') != null) {
     return;
+  }
   if (!context.mounted) return;
   final allowed = await showDialog<bool>(
     context: context,
@@ -80,17 +144,13 @@ Future<void> _askInitialPrayerLocation(BuildContext context) async {
   if (allowed == true && context.mounted) {
     try {
       var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied)
+      if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
+      }
       if (permission != LocationPermission.denied &&
           permission != LocationPermission.deniedForever &&
           await ensureDeviceLocationEnabled()) {
-        final position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.medium,
-            timeLimit: Duration(seconds: 20),
-          ),
-        );
+        final position = await _readPrayerPosition();
         await _savePrayerPlace(
           position.latitude,
           position.longitude,
@@ -157,11 +217,12 @@ class _ManualPrayerLocationState extends State<_ManualPrayerLocationPage> {
               .toList();
       if (mounted) setState(() => countries = rows);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () =>
               error = tr('تعذر فتح قائمة المواقع', 'Could not load locations'),
         );
+      }
     }
   }
 
@@ -187,12 +248,13 @@ class _ManualPrayerLocationState extends State<_ManualPrayerLocationPage> {
       );
       if (mounted) Navigator.pop(context, true);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(tr('تعذر حفظ الموقع', 'Could not save location')),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => saving = false);
     }
@@ -294,7 +356,7 @@ class _ManualPrayerLocationState extends State<_ManualPrayerLocationPage> {
                                   ? Text('${row['name']}')
                                   : null,
                               trailing: Icon(
-                                Icons.chevron_left,
+                                Icons.chevron_right,
                                 color: appPalette.icon,
                               ),
                               onTap: () {

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:convert';
-import '../lib/library/book_database.dart';
+import 'package:qoout/library/book_database.dart';
 
 void main() { test('duplicate source sequence preserves all pages', checkDuplicateSequence); }
 
@@ -29,16 +29,19 @@ Future<void> checkDuplicateSequence() async {
     );
     await db.importJsonl(pages.path, 'pages.jsonl', 3, '${dir.path}/cancel');
     final rows = await db.rawQuery('SELECT n,source_id FROM pages ORDER BY n');
-    if (rows.length != 3 || rows[2]['n'] != 3 || rows[2]['source_id'] != 30)
+    if (rows.length != 3 || rows[2]['n'] != 3 || rows[2]['source_id'] != 30) {
       throw StateError('Page loss/order');
+    }
     final toc = File('${dir.path}/toc.jsonl');
     await toc.writeAsString(jsonEncode({'page_id': 30, 'title_text': 'باب'}));
     await db.importJsonl(toc.path, 'toc.jsonl', 1, '${dir.path}/cancel');
-    if ((await db.rawQuery('SELECT n FROM toc')).single['n'] != 3)
+    if ((await db.rawQuery('SELECT n FROM toc')).single['n'] != 3) {
       throw StateError('TOC mismatch');
+    }
     if ((await db.rawQuery('SELECT count(*) AS c FROM search')).single['c'] !=
-        3)
+        3) {
       throw StateError('Search rows lost');
+    }
     print(
       'PASS: repeated sequence; pages preserved; TOC mapped; search indexed.',
     );

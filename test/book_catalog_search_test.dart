@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/hadith_library.dart';
+import 'package:qoout/hadith_library.dart';
 
 void main() {
   const bukhari = HadithBook(

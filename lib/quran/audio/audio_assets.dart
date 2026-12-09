@@ -25,12 +25,14 @@ class QuranAudioAssets {
                   ),
                 )
                 as Map<String, dynamic>;
-        if (raw['read'] != reader.id)
+        if (raw['read'] != reader.id) {
           throw const FormatException('Recording mismatch');
+        }
         return QuranAudioTimings.fromJson(raw);
       }
-      if (reader.timingId == null)
+      if (reader.timingId == null) {
         throw const FormatException('Timing unavailable');
+      }
       final dir = await getApplicationSupportDirectory();
       final file = File(
         '${dir.path}/quran_timings_v2/${reader.id}_$surah.json',
@@ -56,8 +58,9 @@ class QuranAudioAssets {
         final response = await request.close().timeout(
           const Duration(seconds: 30),
         );
-        if (response.statusCode != 200)
+        if (response.statusCode != 200) {
           throw const HttpException('Unable to load timings');
+        }
         final rows =
             jsonDecode(
                   await utf8.decoder
@@ -70,8 +73,9 @@ class QuranAudioAssets {
         for (final raw in rows) {
           final row = raw as Map;
           final ayah = int.parse('${row['ayah']}');
-          if (byAyah.containsKey(ayah))
+          if (byAyah.containsKey(ayah)) {
             throw const FormatException('Duplicate ayah');
+          }
           byAyah[ayah] = [
             int.parse('${row['start_time']}'),
             int.parse('${row['end_time']}'),

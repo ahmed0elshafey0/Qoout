@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import 'package:flutter/services.dart';
 
 import '../app_localizations.dart';
@@ -62,6 +63,8 @@ class _ZakatCalculatorPageState extends State<ZakatCalculatorPage> {
     }
     super.dispose();
   }
+
+  bool get _invalidAmount => _controllers.values.any((c) => parseZakatNumber(c.text) == null);
 
   double _number(String key) => zakatNumber(_controllers[key]!.text);
   void _setNumber(String key, double? value) =>
@@ -162,7 +165,7 @@ class _ZakatCalculatorPageState extends State<ZakatCalculatorPage> {
 
   Future<bool> _changeCurrency(String currency) async {
     if (_currency == currency) return true;
-    if (_changingCurrency) return false;
+    if (_changingCurrency || _invalidAmount) return false;
     setState(() => _changingCurrency = true);
     final hasMoney = moneyKeys.any((k) => _number(k) > 0) ||
         (_manualGold && _number('gold_price') > 0) ||
@@ -328,6 +331,8 @@ class _ZakatCalculatorPageState extends State<ZakatCalculatorPage> {
           }),
           decoration: InputDecoration(
             labelText: label,
+            errorText: parseZakatNumber(_controllers[key]!.text) == null
+                ? tr('أدخل رقمًا صحيح الصياغة', 'Enter a valid amount') : null,
             suffixText: grams
                 ? tr('جم', 'g')
                 : price
@@ -657,7 +662,9 @@ class _ZakatCalculatorPageState extends State<ZakatCalculatorPage> {
             tr('ملخص الحساب', 'Calculation summary'),
             Icons.calculate_outlined,
           ),
-          _card([
+          if (_invalidAmount)
+            Text(tr('صحح المبالغ الموضحة لعرض النتيجة.', 'Correct the marked amounts to see the result.'))
+          else _card([
             _row(
               tr('إجمالي الأصول', 'Total assets'),
               result.assetsComplete ? _money(result.total) : '—',

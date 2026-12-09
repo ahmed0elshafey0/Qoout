@@ -1,5 +1,8 @@
+import '../qoout_svg_icons.dart';
 import '../widgets/clean_switch_theme.dart';
-import 'package:flutter/material.dart';
+import 'category_icons.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import '../app_palette.dart';
 import '../quran/reader_palette.dart';
 
@@ -20,9 +23,7 @@ const bookFonts = <String, String>{
 };
 Color bookAccent(bool dark) => dark
     ? const Color(0xFF00B8B8)
-    : appPalette.light == 'gold'
-    ? const Color(0xFF846E4C)
-    : const Color(0xFF166A46);
+    : appPalette.lightIcon;
 ThemeData bookReaderTheme(ThemeData parent, bool dark) {
   final p = QuranReaderPalette(dark), accent = bookAccent(dark);
   final scheme =
@@ -124,11 +125,13 @@ class LibraryBanner extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.icon,
+    this.islamIcon,
     this.action,
     this.onTap,
   });
   final String title, subtitle;
   final IconData icon;
+  final String? islamIcon;
   final String? action;
   final VoidCallback? onTap;
   @override
@@ -158,7 +161,9 @@ class LibraryBanner extends StatelessWidget {
                   color: c.primary.withValues(alpha: .1),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(icon, color: c.primary, size: 28),
+                child: islamIcon == null
+                    ? Icon(icon, color: c.primary, size: 28)
+                    : QooutIslamIcon(islamIcon!, color: c.primary, size: 28),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -207,11 +212,13 @@ class LibraryBookCard extends StatelessWidget {
     this.onLongPress,
     this.category = false,
     this.plainIcon = false,
+    this.bookPath,
   });
   final String title, author, details;
   final Widget? trailing;
   final VoidCallback? onTap, onLongPress;
   final bool category, plainIcon;
+  final String? bookPath;
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -235,11 +242,12 @@ class LibraryBookCard extends StatelessWidget {
               if (plainIcon || !category)
                 SizedBox(
                   width: 42,
-                  child: Icon(
-                    Icons.auto_stories_outlined,
-                    color: c.primary,
-                    size: 30,
-                  ),
+                  child: shamelaBookCategoryGlyph(bookPath, color: c.primary, size: 30) ??
+                      QooutIslamIcon(
+                        category ? 'islamic-library' : 'books',
+                        color: c.primary,
+                        size: 30,
+                      ),
                 )
               else
                 Container(
@@ -260,12 +268,8 @@ class LibraryBookCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: Icon(
-                    category
-                        ? Icons.folder_copy_outlined
-                        : Icons.auto_stories_outlined,
-                    color: c.primary,
-                    size: 26,
+                  child: Center(
+                    child: QooutIslamIcon('islamic-library', color: c.primary, size: 26),
                   ),
                 ),
               const SizedBox(width: 14),
@@ -312,7 +316,7 @@ class LibraryBookCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 trailing!,
               ] else
-                Icon(Icons.chevron_left_rounded, color: c.primary, size: 20),
+                Icon(Icons.chevron_right_rounded, color: c.primary, size: 20),
             ],
           ),
         ),
@@ -326,10 +330,10 @@ class LibraryEmpty extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
-    this.icon = Icons.auto_stories_outlined,
+    this.icon,
   });
   final String title, message;
-  final IconData icon;
+  final IconData? icon;
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
@@ -337,7 +341,10 @@ class LibraryEmpty extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 42),
       child: Column(
         children: [
-          Icon(icon, size: 48, color: c.primary),
+          if (icon == null)
+            QooutIslamIcon('books-stack', size: 48, color: c.primary)
+          else
+            Icon(icon, size: 48, color: c.primary),
           const SizedBox(height: 18),
           Text(
             title,

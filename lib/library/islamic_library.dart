@@ -6,8 +6,10 @@ import 'library_style.dart';
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
+import '../qoout_numerals.dart';
 import '../qoout_prefs.dart';
+import '../app_localizations.dart' show tr;
 
 import 'book_database.dart';
 import 'book_store.dart';
@@ -22,7 +24,7 @@ import '../quran/reader_palette.dart';
 part 'islamic_library_parts/book_download_page.dart';
 part 'islamic_library_parts/book_reader.dart';
 
-const _base = 'books/shamela_liberary';
+const _base = shamelaLibraryPath;
 
 class IslamicLibraryPage extends StatefulWidget {
   const IslamicLibraryPage({super.key});
@@ -75,7 +77,7 @@ class _LibraryState extends State<IslamicLibraryPage> {
               ),
       );
     }
-    if (mounted)
+    if (mounted) {
       setState(() {
         positions = {
           for (final b in rows)
@@ -86,6 +88,7 @@ class _LibraryState extends State<IslamicLibraryPage> {
         legacy = oldBooks;
         favorites = (p.getStringList('book_favorites_v1') ?? []).toSet();
       });
+    }
   }
 
   Future<void> manage(Map<String, dynamic> b) async {
@@ -98,7 +101,7 @@ class _LibraryState extends State<IslamicLibraryPage> {
             ListTile(title: Text(b['title_ar'] ?? '')),
             ListTile(
               leading: const Icon(Icons.favorite_outline),
-              title: const Text('إضافة / إزالة من المفضلة'),
+              title: Text(tr('إضافة / إزالة من المفضلة', 'Toggle favorite')),
               onTap: () async {
                 final k = store.key(b['path']);
                 favorites.contains(k) ? favorites.remove(k) : favorites.add(k);
@@ -111,7 +114,7 @@ class _LibraryState extends State<IslamicLibraryPage> {
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline),
-              title: const Text('حذف الكتاب من الجهاز'),
+              title: Text(tr('حذف الكتاب من الجهاز', 'Remove book from device')),
               onTap: () async {
                 Navigator.pop(c);
                 await store.remove(b);
@@ -136,16 +139,16 @@ class _LibraryState extends State<IslamicLibraryPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('حذف الكتاب من الجهاز؟'),
+        title: Text(tr('حذف الكتاب من الجهاز؟', 'Remove book from device?')),
         content: Text(b.title),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('إلغاء'),
+            child: Text(tr('إلغاء', 'Cancel')),
           ),
           FilledButton.tonal(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('حذف'),
+            child: Text(tr('حذف', 'Delete')),
           ),
         ],
       ),
@@ -181,13 +184,13 @@ class _LibraryState extends State<IslamicLibraryPage> {
               .toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'المكتبة',
+        title: Text(
+          tr('المكتبة', 'Library'),
           style: TextStyle(fontWeight: FontWeight.w800),
         ),
         actions: [
           IconButton(
-            tooltip: 'تحميل الكتب',
+            tooltip: tr('تحميل الكتب', 'Download books'),
             onPressed: openDownloads,
             icon: const Icon(Icons.library_add_outlined),
           ),
@@ -197,31 +200,32 @@ class _LibraryState extends State<IslamicLibraryPage> {
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
         children: [
           LibraryBanner(
-            title: 'رفّ كتبك',
+            title: tr('رفّ كتبك', 'Your bookshelf'),
             subtitle:
-                '${books.length + legacy.length} كتاب على جهازك\nرحلتك مع القراءة تبدأ من هنا، ومتاحة دون إنترنت.',
+                tr('${books.length + legacy.length} كتاب على جهازك\nرحلتك مع القراءة تبدأ من هنا، ومتاحة دون إنترنت.', '${books.length + legacy.length} books on your device, available offline.'),
             icon: Icons.local_library_outlined,
-            action: 'اكتشف كتبًا جديدة',
+            islamIcon: 'islamic-library',
+            action: tr('اكتشف كتبًا جديدة', 'Discover books'),
             onTap: openDownloads,
           ),
           librarySearchDecoration(
             context,
             TextField(
               onChanged: (s) => setState(() => query = s),
-              decoration: librarySearchInput(context, 'ابحث عن كتاب أو مؤلف'),
+              decoration: librarySearchInput(context, tr('ابحث عن كتاب أو مؤلف', 'Search books or authors')),
             ),
           ),
           Row(
             children: [
               ChoiceChip(
-                label: const Text('كل الكتب'),
+                label: Text(tr('كل الكتب', 'All books')),
                 selected: !onlyFavorites,
                 onSelected: (_) => setState(() => onlyFavorites = false),
               ),
               const SizedBox(width: 10),
               ChoiceChip(
                 avatar: const Icon(Icons.favorite_border_rounded, size: 17),
-                label: const Text('المفضلة'),
+                label: Text(tr('المفضلة', 'Favorites')),
                 selected: onlyFavorites,
                 onSelected: (_) => setState(() => onlyFavorites = true),
               ),
@@ -229,32 +233,34 @@ class _LibraryState extends State<IslamicLibraryPage> {
           ),
           const SizedBox(height: 20),
           Text(
-            onlyFavorites ? 'كتبك المفضلة' : 'الكتب المحمّلة',
+            onlyFavorites ? tr('كتبك المفضلة', 'Your favorite books') : tr('الكتب المحمّلة', 'Downloaded books'),
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 12),
           if (shown.isEmpty && old.isEmpty)
             LibraryEmpty(
               title: query.isNotEmpty
-                  ? 'لم نجد كتابًا مطابقًا'
+                  ? tr('لم نجد كتابًا مطابقًا', 'No matching books')
                   : onlyFavorites
-                  ? 'لم تُضف كتبًا للمفضلة'
-                  : 'مكتبتك بانتظار أول كتاب',
+                  ? tr('لم تُضف كتبًا للمفضلة', 'No favorites yet')
+                  : tr('مكتبتك بانتظار أول كتاب', 'Your bookshelf is empty'),
               message: query.isNotEmpty
-                  ? 'جرّب عنوانًا آخر أو اسم المؤلف.'
+                  ? tr('جرّب عنوانًا آخر أو اسم المؤلف.', 'Try another title or author.')
                   : onlyFavorites
-                  ? 'أضف الكتب المفضلة من القارئ أو بالضغط المطول على الكتاب.'
-                  : 'اضغط «اكتشف كتبًا جديدة» واختر ما تحب قراءته.',
+                  ? tr('أضف الكتب المفضلة من القارئ أو بالضغط المطول على الكتاب.', 'Add favorites from the reader or by holding a book.')
+                  : tr('اضغط «اكتشف كتبًا جديدة» واختر ما تحب قراءته.', 'Tap Discover books to find something to read.'),
             ),
           for (final b in shown)
             LibraryBookCard(
               plainIcon: true,
+              bookPath: b['path'] as String?,
               title: b['title_ar'] ?? '',
               author: b['main_author_name_ar'] ?? '',
               details:
-                  '${b['page_count']} صفحة • ${(positions[store.key(b['path'])] ?? 1) > 1 ? 'استكمال من صفحة ${positions[store.key(b['path'])]}' : 'جاهز للقراءة'}',
+                  '${b['page_count']} ${tr('صفحة', 'pages')} • '
+                  '${(positions[store.key(b['path'])] ?? 1) > 1 ? tr('استكمال من صفحة ${positions[store.key(b['path'])]}', 'Resume at page ${positions[store.key(b['path'])]}') : tr('جاهز للقراءة','Ready to read')}',
               trailing: IconButton(
-                tooltip: 'إدارة الكتاب',
+                tooltip: tr('إدارة الكتاب', 'Manage book'),
                 icon: const Icon(Icons.more_horiz_rounded),
                 onPressed: () => manage(b),
               ),
@@ -272,9 +278,9 @@ class _LibraryState extends State<IslamicLibraryPage> {
               plainIcon: true,
               title: b.title,
               author: b.author,
-              details: 'متاح دون إنترنت',
+              details: tr('متاح دون إنترنت', 'Available offline'),
               trailing: IconButton(
-                tooltip: 'حذف الكتاب',
+                tooltip: tr('حذف الكتاب', 'Delete book'),
                 icon: const Icon(Icons.more_horiz_rounded),
                 onPressed: () => deleteLegacy(b),
               ),

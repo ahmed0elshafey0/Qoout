@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/book_storage_service.dart';
-import '../lib/hadith_library.dart';
+import 'package:qoout/book_storage_service.dart';
+import 'package:qoout/hadith_library.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

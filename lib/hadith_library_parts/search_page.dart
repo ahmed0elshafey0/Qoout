@@ -29,12 +29,10 @@ int _editDistance(String a, String b) {
   return previous[b.length];
 }
 
-bool _fuzzyArabicMatch(String text, String query) {
+bool _fuzzyArabicMatch(String text, String normalizedQuery, List<String> queryWords) {
   final normalizedText = _normalizeArabic(text);
-  final normalizedQuery = _normalizeArabic(query);
   if (normalizedQuery.isEmpty) return false;
   if (normalizedText.contains(normalizedQuery)) return true;
-  final queryWords = normalizedQuery.split(' ').where((w) => w.isNotEmpty).toList();
   final textWords = normalizedText.split(' ').where((w) => w.isNotEmpty).toList();
   // يسمح بخطأ حرف واحد للكلمات القصيرة، وخطأين للكلمات الأطول.
   for (final q in queryWords) {
@@ -48,37 +46,94 @@ bool _fuzzyArabicMatch(String text, String query) {
   return true;
 }
 
-class _HadithSearchPageState extends State<HadithSearchPage>{
-  final _controller=TextEditingController();
-  List<String> _paths=[]; List<_Hadith> _results=[];
-  bool _loading=false; bool _pathsLoaded=false; String? _error; String _filter='الكل';
-  final _filters=const ['الكل','نص الحديث','الراوي','رقم الحديث'];
-  @override void initState(){super.initState();_loadPaths();}
-  Future<void> _loadPaths()async{try{final paths=await BookStorageService.instance.chapterFiles(group:widget.book.group,bookId:widget.book.id);if(mounted)setState(()=>_paths=paths);}catch(e){if(mounted)setState(()=>_error=e.toString());}finally{if(mounted)setState(()=>_pathsLoaded=true);}}
-  Future<void> _search(String q)async{
-    if(q.trim().isEmpty){setState(()=>_results=[]);return;}
-    setState(()=>_loading=true);
-    try{
-      // انتظر اكتمال فهرس الملفات إذا بدأ البحث بسرعة بعد فتح الشاشة.
-      while(!_pathsLoaded && _error==null) { await Future<void>.delayed(const Duration(milliseconds:100)); }
-      if(_paths.isEmpty){if(mounted)setState(()=>_error='No chapter JSON files were found.');return;}
-      final found=<_Hadith>[];
-      for(final p in _paths){
-        final rows=await _readHadiths(p);
-        for(final h in rows){
-          final match=switch(_filter){
-            'نص الحديث'=>_fuzzyArabicMatch(h.arabic,q)||_fuzzyArabicMatch(h.english,q),
-            'الراوي'=>_fuzzyArabicMatch(h.narrator,q),
-            'رقم الحديث'=>'${h.idInBook ?? h.id ?? ''}'.contains(q.trim()),
-            _=>_fuzzyArabicMatch(h.arabic,q)||_fuzzyArabicMatch(h.english,q)||_fuzzyArabicMatch(h.narrator,q)||'${h.idInBook ?? h.id ?? ''}'.contains(q.trim()),
-          };
-          if(match)found.add(h);
-        }
-      }
-      if(mounted)setState(()=>_results=found);
-    }catch(e){if(mounted)setState(()=>_error=e.toString());}
-    finally{if(mounted)setState(()=>_loading=false);}
+Future<List<_Hadith>> _searchHadithFiles(
+  ({List<String> paths, String query, String filter}) request,
+) async {
+  final normalizedQuery = _normalizeArabic(request.query);
+  final queryWords = normalizedQuery.split(' ').where((word) => word.isNotEmpty).toList();
+  bool matchesText(String text) => _fuzzyArabicMatch(text, normalizedQuery, queryWords);
+  bool matchesNumber(_Hadith hadith) =>
+      '${hadith.idInBook ?? hadith.id ?? ''}'.contains(request.query);
+
+  final results = <_Hadith>[];
+  for (final path in request.paths) {
+    final rows = await _readHadithFile(path);
+    for (final hadith in rows) {
+      final matches = switch (request.filter) {
+        'نص الحديث' => matchesText(hadith.arabic) || matchesText(hadith.english),
+        'الراوي' => matchesText(hadith.narrator),
+        'رقم الحديث' => matchesNumber(hadith),
+        _ => matchesText(hadith.arabic) || matchesText(hadith.english) ||
+            matchesText(hadith.narrator) || matchesNumber(hadith),
+      };
+      if (matches) results.add(hadith);
+    }
   }
+  return results;
+}
+
+class _HadithSearchPageState extends State<HadithSearchPage> {
+  final _controller = TextEditingController();
+  late final Future<List<String>> _paths;
+  List<_Hadith> _results = [];
+  int _searchRevision = 0;
+  bool _loading = false;
+  String? _error;
+  String _filter = 'الكل';
+  final _filters = const ['الكل','نص الحديث','الراوي','رقم الحديث'];
+
+  @override
+  void initState() {
+    super.initState();
+    _paths = BookStorageService.instance.chapterFiles(
+      group: widget.book.group,
+      bookId: widget.book.id,
+    );
+    // Preserve the error for searches, and show it if loading the index fails.
+    _paths.then<void>((_) {}, onError: (Object error, StackTrace stack) {
+      if (mounted) setState(() => _error = error.toString());
+    });
+  }
+
+  Future<void> _search(String query) async {
+    final revision = ++_searchRevision;
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      setState(() {
+        _results = [];
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+    final filter = _filter;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final paths = await _paths;
+      if (!mounted || revision != _searchRevision) return;
+      if (paths.isEmpty) throw StateError('No chapter JSON files were found.');
+      final results = await compute(
+        _searchHadithFiles,
+        (paths: paths, query: trimmed, filter: filter),
+        debugLabel: 'hadith.search',
+      );
+      if (mounted && revision == _searchRevision) {
+        setState(() => _results = results);
+      }
+    } catch (error) {
+      if (mounted && revision == _searchRevision) {
+        setState(() => _error = error.toString());
+      }
+    } finally {
+      if (mounted && revision == _searchRevision) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
   @override void dispose(){_controller.dispose();super.dispose();}
   @override Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:Text('${tr('البحث في')} ${widget.book.displayTitle}')),
@@ -86,7 +141,7 @@ class _HadithSearchPageState extends State<HadithSearchPage>{
       Padding(padding:const EdgeInsets.fromLTRB(16,16,16,8),child:TextField(
         controller:_controller,textInputAction:TextInputAction.search,onSubmitted:_search,
         decoration:InputDecoration(hintText:tr('اكتب كلمة أو رقم الحديث...'),prefixIcon:Icon(Icons.search,color: appPalette.icon),
-          suffixIcon:IconButton(icon:const Icon(Icons.close),onPressed:(){_controller.clear();setState(()=>_results=[]);} ),
+          suffixIcon:IconButton(icon:const Icon(Icons.close),onPressed: () { _controller.clear(); _search(''); } ),
           filled:true,fillColor:Theme.of(context).colorScheme.surface,border:OutlineInputBorder(borderRadius:BorderRadius.circular(15),borderSide:BorderSide.none)),
       )),
       SizedBox(height:42,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:16),children:_filters.map((f)=>Padding(padding:const EdgeInsetsDirectional.only(end:8),child:ChoiceChip(label:Text(tr(f)),selected:_filter==f,onSelected:(_){setState(()=>_filter=f);if(_controller.text.trim().isNotEmpty)_search(_controller.text);}))).toList())),

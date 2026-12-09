@@ -13,19 +13,25 @@ class TimedReminders {
           required String channelId,
           required String channelName,
           String payload = 'home',
+          String? soundAsset,
           Duration maxDelay = const Duration(minutes: 10)}) =>
       {
         'id': id,
+        'atMillis': when.millisecondsSinceEpoch,
+        'zone': when.location.name,
         'year': when.year,
         'month': when.month,
         'day': when.day,
         'hour': when.hour,
         'minute': when.minute,
+        // Keep sub-minute scheduling across native persistence and reboot.
+        'second': when.second,
         'title': title,
         'body': body,
         'channelId': channelId,
         'channelName': channelName,
         'payload': payload,
+        if (soundAsset != null) 'soundAsset': soundAsset,
         'maxDelayMs': maxDelay.inMilliseconds.clamp(1, 1800000),
       };
   static Future<void> replace(

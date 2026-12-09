@@ -1,9 +1,0 @@
-Add your real MP3 recordings here before building:
-Fajr.mp3
-Dhuhr.mp3
-Asr.mp3
-Maghrib.mp3
-Isha.mp3
-peace_on_mohamed_1.mp3
-Iqama.mp3
-Names are case-sensitive. Missing recordings result in silent reminders.

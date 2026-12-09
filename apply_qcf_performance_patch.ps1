@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -125,6 +125,41 @@ foreach ($entry in @('pubspec.yaml', 'LICENSE')) {
     if (Test-Path $source) {
         Copy-Item -LiteralPath $source -Destination $packageRoot -Force
     }
+}
+
+# QCF page fonts are downloaded on demand and must not be copied into the APK.
+$qcfPageFonts = Join-Path $packageRoot 'assets\fonts\qcf4'
+if (Test-Path -LiteralPath $qcfPageFonts) {
+    Remove-Item -LiteralPath $qcfPageFonts -Recurse -Force
+}
+$packagePubspec = Join-Path $packageRoot 'pubspec.yaml'
+$packagePubspecText = Get-Content -LiteralPath $packagePubspec -Raw -Encoding UTF8
+$packagePubspecText = $packagePubspecText.Replace('    - assets/', '    - assets/mainframe.png')
+# Remove every page-font family block, regardless of quoted family names or
+# slash direction in the upstream YAML. The page fonts are downloaded at
+# runtime and must never become Flutter assets in the release APK.
+$packagePubspecLines = $packagePubspecText -split '\r?\n'
+$filteredPackagePubspecLines = [System.Collections.Generic.List[string]]::new()
+$skipQcfPageFontBlock = $false
+foreach ($line in $packagePubspecLines) {
+    if ($line -match '^\s{4}-\s*family:\s*["'']?QCF_P\d{3}["'']?\s*$') {
+        $skipQcfPageFontBlock = $true
+        continue
+    }
+    if ($skipQcfPageFontBlock -and $line -match '^\s{4}-\s*family:') {
+        $skipQcfPageFontBlock = $false
+    }
+    if (-not $skipQcfPageFontBlock) {
+        $filteredPackagePubspecLines.Add($line)
+    }
+}
+$packagePubspecText = $filteredPackagePubspecLines -join "`r`n"
+Write-Utf8NoBom $packagePubspec $packagePubspecText
+
+$bundledQcfPageFonts = @(Get-ChildItem -LiteralPath $packageRoot -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^QCF4\d{3}_X-Regular\.woff$' })
+if ($bundledQcfPageFonts.Count -gt 0 -or $packagePubspecText -match 'QCF_P\d{3}|QCF4\d{3}_X-Regular\.woff') {
+    throw 'QCF page fonts are still present in the local package or its asset manifest. They must remain downloadable, not bundled in the APK.'
 }
 
 if (-not (Test-Path $packageSource) -or -not (Test-Path $pageViewSource) -or -not (Test-Path $pageRendererSource)) {
@@ -311,6 +346,32 @@ if ($pageSourceText -notmatch 'QooutMushafScroll') {
     Write-Utf8NoBom $pageViewSource $pageSourceText
 }
 
+# Landscape wraps each pager item in its own vertical reading viewport.
+$pageSourceText = Get-Content -LiteralPath $pageViewSource -Raw -Encoding UTF8
+$itemPattern = '(?s)return QcfPage\((.*?)(\r?\n[ \t]*\);)(?=\s*\},)'
+if ([regex]::Matches($pageSourceText, $itemPattern).Count -ne 1 -or
+    -not $pageSourceText.Contains('const PageviewQuran({') -or
+    -not $pageSourceText.Contains('this.initialPageNumber = 1,')) {
+    throw 'Could not locate the QCF pager item and constructor for the page wrapper.'
+}
+$constructorWithWrapper = @'
+final Widget Function(int page, Widget child)? pageWrapper;
+
+  const PageviewQuran({
+'@
+$pageSourceText = $pageSourceText.Replace('const PageviewQuran({', $constructorWithWrapper.TrimEnd())
+$initialPageWithWrapper = @'
+this.initialPageNumber = 1,
+    this.pageWrapper,
+'@
+$pageSourceText = $pageSourceText.Replace('this.initialPageNumber = 1,', $initialPageWithWrapper.TrimEnd())
+$itemReplacement = @'
+final page = QcfPage($1$2
+            return widget.pageWrapper?.call(pageNumber, page) ?? page;
+'@
+$pageSourceText = [regex]::Replace($pageSourceText, $itemPattern, $itemReplacement.TrimEnd())
+Write-Utf8NoBom $pageViewSource $pageSourceText
+
 # Remove the nested vertical scrolling widgets from each QCF page. The old
 # Scrollbar -> SingleChildScrollView -> shrink-wrapped ListView stack installed
 # multiple vertical drag recognizers inside the horizontal PageView. That made
@@ -348,9 +409,8 @@ if ($rendererText -match 'Scrollbar\s*\(\s*child:\s*SingleChildScrollView') {
     $layoutEnd += '    );'.Length
     $newLayout = @'
     // Widen the stamp without reflowing words or changing line height.
-    final qooutView = View.of(context);
-    final qooutAvailableWidth = (qooutView.physicalSize.width /
-        qooutView.devicePixelRatio) - MediaQuery.viewPaddingOf(context).horizontal;
+    // The virtual Quran canvas already accounts for the app window.
+    final qooutAvailableWidth = screenSize.width.clamp(1.0, double.infinity);
     final qooutTextWidthScale = 1.0 + 14.0 / qooutAvailableWidth;
     final qooutLineHeight = baseFontSize * ((pageNumber == 1 || pageNumber == 2)
         ? 2.2 * h : theme.verseHeight * h);
@@ -493,11 +553,12 @@ $skoonVerseRenderer = @'
         // run, with ordinary spaces stripped and U+200A at range starts.
         // The run is split only at the ayah-end glyph so the marker can carry
         // its own colour; no characters are added, removed or reordered.
-        String qcfVerseText = getVerseQCF(
+        final rawQcfVerse = getVerseQCF(
           surah,
           v,
           verseEndSymbol: true,
-        ).replaceAll(' ', '');
+        );
+        String qcfVerseText = rawQcfVerse.replaceAll(' ', '');
 
         if (v == start && qcfVerseText.length > 1) {
           qcfVerseText =
@@ -511,13 +572,40 @@ $skoonVerseRenderer = @'
         final qooutMarkerStart =
             qcfVerseText.length - (qooutHasTrailingNewline ? 2 : 1);
         if (qooutMarkerStart > 0) {
-          verseSpans.add(
-            TextSpan(
-              text: qcfVerseText.substring(0, qooutMarkerStart),
+          final body = qcfVerseText.substring(0, qooutMarkerStart);
+          final paper = theme.pageBackgroundColor == const Color(0xFFEBD8BF);
+          final highlights = paper
+              ? _qooutDivineNameRanges(
+                  qoout_qcf.getVerse(surah, v),
+                  rawQcfVerse.substring(0, rawQcfVerse.length -
+                      (qooutHasTrailingNewline ? 2 : 1)),
+                  v == start && qcfVerseText.length > 1,
+                )
+              : const <({int start, int end})>[];
+          var offset = 0;
+          for (final match in highlights) {
+            if (match.start > offset) {
+              verseSpans.add(TextSpan(
+                text: body.substring(offset, match.start),
+                recognizer: recognizer,
+                style: qooutVerseStyle,
+              ));
+            }
+            verseSpans.add(TextSpan(
+              text: body.substring(match.start, match.end),
+              recognizer: recognizer,
+              style: (qooutVerseStyle ?? const TextStyle())
+                  .copyWith(color: const Color(0xFFB71C1C)),
+            ));
+            offset = match.end;
+          }
+          if (offset < body.length) {
+            verseSpans.add(TextSpan(
+              text: body.substring(offset),
               recognizer: recognizer,
               style: qooutVerseStyle,
-            ),
-          );
+            ));
+          }
           verseSpans.add(
             TextSpan(
               text: qcfVerseText.substring(qooutMarkerStart),
@@ -539,8 +627,8 @@ $skoonVerseRenderer = @'
 $rendererText = $rendererText.Substring(0, $verseLogicIndex) +
     $skoonVerseRenderer + $rendererText.Substring($statementEndIndex)
 
-# Fail the build if the renderer accidentally returns to the split-marker
-# implementation. The final code must use complete qcfData in a single span.
+# Keep the complete QCF verse, the existing range spacing and a separately
+# coloured verse marker when constructing the renderer.
 if ($rendererText -notmatch 'getVerseQCF\(\s*surah,\s*v,\s*verseEndSymbol:\s*true' -or
     $rendererText -notmatch "replaceAll\(' ', ''\)" -or
     $rendererText -notmatch 'v\s*==\s*start' -or
@@ -551,11 +639,58 @@ if ($rendererText -notmatch 'getVerseQCF\(\s*surah,\s*v,\s*verseEndSymbol:\s*tru
 }
 $pageMetricsCode = @'
 
+final _qooutWordPattern = RegExp(r'[^\s\u200A]+');
+final _qooutGlyphPattern = RegExp(r'[^\s\u200A]', unicode: true);
+final _qooutNonArabicLetter = RegExp(r'[^\u0621-\u063A\u0641-\u064A\u0671]');
+final _qooutDivineName = RegExp(r'^(?:[وف]?(?:ب?الله|لله))$');
+
+/// Use the ayah's Arabic text to identify words, then colour the corresponding
+/// QCF glyphs without replacing the page-font text or changing its spacing.
+List<({int start, int end})> _qooutDivineNameRanges(
+  String verse,
+  String glyphs,
+  bool hasInitialHairSpace,
+) {
+  final words = _qooutWordPattern.allMatches(verse).map((match) =>
+    match.group(0)!.replaceAll('ﷲ', 'الله')
+        .replaceAll(_qooutNonArabicLetter, '').replaceAll('ٱ', 'ا'))
+      .where((word) => word.isNotEmpty).toList();
+  final indexes = <int>[
+    for (var i = 0; i < words.length; i++)
+      if (_qooutDivineName.hasMatch(words[i])) i,
+  ];
+  if (indexes.isEmpty) return const [];
+
+  var runs = _qooutWordPattern.allMatches(glyphs).toList();
+  if (runs.length != words.length) {
+    runs = _qooutGlyphPattern.allMatches(glyphs).toList();
+  }
+  // Never guess when the two sources disagree on the word count.
+  if (runs.length != words.length) return const [];
+  int offset(int index, {required bool isEnd}) {
+    final length = glyphs.substring(0, index).replaceAll(' ', '').length;
+    // The inserted space can sit inside or immediately after the first glyph.
+    return length + (hasInitialHairSpace && (isEnd ? length > 1 : length >= 1) ? 1 : 0);
+  }
+  return [
+    for (final i in indexes)
+      (start: offset(runs[i].start, isEnd: false),
+       end: offset(runs[i].end, isEnd: true)),
+  ];
+}
+
+
 /// Intrinsic page height, measured before the outer viewport's zoom transform.
 class QooutQuranPageMetrics extends Notification {
   final int page;
   final double height, lineHeight, layoutHeight;
   const QooutQuranPageMetrics(this.page, this.height, this.lineHeight, this.layoutHeight);
+}
+class QooutPageMeasurementScope extends InheritedWidget {
+  final bool enabled;
+  const QooutPageMeasurementScope({super.key, required this.enabled, required super.child});
+  @override
+  bool updateShouldNotify(QooutPageMeasurementScope oldWidget) => oldWidget.enabled != enabled;
 }
 class QooutQuranPageMeasure extends StatefulWidget {
   final int page;
@@ -570,7 +705,8 @@ class _QooutQuranPageMeasureState extends State<QooutQuranPageMeasure> {
   final _key = GlobalKey();
   bool _pending = false;
   Widget _measuredChild() {
-    if (!_pending) {
+    final scope = context.dependOnInheritedWidgetOfExactType<QooutPageMeasurementScope>();
+    if (scope?.enabled == true && !_pending) {
       _pending = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _pending = false;
@@ -606,7 +742,7 @@ class _QooutQuranPageMeasureState extends State<QooutQuranPageMeasure> {
   Widget build(BuildContext context) => _measuredChild();
 }
 '@
-$rendererText = "import 'package:flutter/rendering.dart';`r`nimport 'dart:ui' as qoout_ui;`r`n" + $rendererText + $pageMetricsCode
+$rendererText = "import 'package:qcf_quran/qcf_quran.dart' as qoout_qcf;`r`nimport 'package:flutter/rendering.dart';`r`nimport 'dart:ui' as qoout_ui;`r`n" + $rendererText + $pageMetricsCode
 Write-Utf8NoBom $pageRendererSource $rendererText
 
 # TextSpan does not own/dispose GestureRecognizers. The upstream QcfPage
@@ -631,7 +767,7 @@ $stateBuildReplacement = @'
 }
 
 class _QcfPageState extends State<QcfPage> {
-  final List<GestureRecognizer> _qooutGestureRecognizers = <GestureRecognizer>[];
+  final Set<GestureRecognizer> _qooutGestureRecognizers = <GestureRecognizer>{};
   final Map<String, LongPressGestureRecognizer> _qooutPressCache = {};
   LongPressGestureRecognizer _qooutPress(int surah, int verse) =>
       _qooutPressCache.putIfAbsent('$surah:$verse', () => LongPressGestureRecognizer(duration: const Duration(milliseconds: 600)));
@@ -686,7 +822,7 @@ $rendererText = [regex]::Replace(
     $rendererText,
     $recognizerMarker,
     @'
-        if (recognizer != null && !_qooutGestureRecognizers.contains(recognizer)) _qooutGestureRecognizers.add(recognizer);
+        if (recognizer != null) _qooutGestureRecognizers.add(recognizer);
         if (recognizer is LongPressGestureRecognizer) {
           recognizer.onLongPressDown = (details) => onLongPressDown?.call(surah, v,
             LongPressStartDetails(globalPosition: details.globalPosition, localPosition: details.localPosition));
@@ -716,6 +852,96 @@ if ($rendererText -notmatch 'v\s*==\s*start' -or
     throw 'The Skoon-style QCF verse spacing patch is missing from the final renderer.'
 }
 
+
+# Register QCF page fonts at runtime from the downloaded on-device font directory.
+$dynamicFontsPath = Join-Path $packageRoot 'lib\src\qcf_dynamic_fonts.dart'
+$dynamicFontsSource = @'
+/// App-provided loader for page-specific QCF fonts.
+class QcfDynamicFonts {
+  static Future<void> Function(int page)? ensurePageLoaded;
+  static bool Function(int page)? pageReady;
+}
+'@
+Write-Utf8NoBom $dynamicFontsPath $dynamicFontsSource
+$qcfLibraryPath = Join-Path $packageRoot 'lib\qcf_quran.dart'
+$qcfLibraryText = Get-Content -LiteralPath $qcfLibraryPath -Raw -Encoding UTF8
+if ($qcfLibraryText -notmatch "qcf_dynamic_fonts.dart") {
+    $qcfLibraryText = $qcfLibraryText.Replace("export 'src/qcf_page.dart';", "export 'src/qcf_page.dart';`r`nexport 'src/qcf_dynamic_fonts.dart';")
+}
+Write-Utf8NoBom $qcfLibraryPath $qcfLibraryText
+$qcfRendererText = Get-Content -LiteralPath $pageRendererSource -Raw -Encoding UTF8
+if ($qcfRendererText -notmatch 'QcfDynamicFonts.ensurePageLoaded') {
+    $qcfRendererText = $qcfRendererText.Replace(
+        "import 'package:qcf_quran/src/header_widget.dart';",
+        "import 'package:qcf_quran/src/header_widget.dart';`r`nimport 'package:qcf_quran/src/qcf_dynamic_fonts.dart';"
+    )
+    $statePattern = 'class _QcfPageState extends State<QcfPage>\s*\{'
+    $stateReplacement = @'
+class _QcfPageState extends State<QcfPage> {
+  Future<void>? _qooutFontLoadFuture;
+  int? _qooutFontLoadPage;
+  bool? _qooutFontLoadIncludesBasmala;
+'@
+    $qcfRendererText = [regex]::Replace($qcfRendererText, $statePattern, $stateReplacement, 1)
+    if ($qcfRendererText -notmatch '_qooutFontLoadIncludesBasmala') {
+        throw 'Could not add the stable QCF page-font future cache.'
+    }
+    $buildPattern = '(?s)  @override\s+Widget build\(BuildContext context\) \{\s+// Validate page number'
+    $buildReplacement = @'
+  Future<void>? _ensureQcfFonts() {
+    final ensureFont = QcfDynamicFonts.ensurePageLoaded;
+    if (ensureFont == null) return null;
+    final includesBasmala = theme.showBasmala && pageNumber != 1 && pageNumber != 187;
+    final ready = QcfDynamicFonts.pageReady;
+    if (ready != null && ready(pageNumber) && (!includesBasmala || ready(1))) return null;
+    if (_qooutFontLoadFuture != null &&
+        _qooutFontLoadPage == pageNumber &&
+        _qooutFontLoadIncludesBasmala == includesBasmala) {
+      return _qooutFontLoadFuture;
+    }
+    _qooutFontLoadPage = pageNumber;
+    _qooutFontLoadIncludesBasmala = includesBasmala;
+    final fontsToLoad = <Future<void>>[ensureFont(pageNumber)];
+    if (includesBasmala) fontsToLoad.add(ensureFont(1));
+    return _qooutFontLoadFuture = () async {
+      await Future.wait<void>(fontsToLoad);
+    }();
+  }
+
+  @override
+  void didUpdateWidget(covariant QcfPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pageNumber != widget.pageNumber ||
+        oldWidget.theme.showBasmala != theme.showBasmala) {
+      _qooutFontLoadFuture = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fontLoadFuture = _ensureQcfFonts();
+    if (fontLoadFuture == null) return _buildPage(context);
+    return FutureBuilder<void>(
+      future: fontLoadFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Center(child: Text('تعذر تحميل خط صفحة المصحف'));
+        if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+        return _buildPage(context);
+      },
+    );
+  }
+
+  Widget _buildPage(BuildContext context) {
+    // Validate page number
+'@
+    $qcfRendererText = [regex]::Replace($qcfRendererText, $buildPattern, $buildReplacement, 1)
+    if ($qcfRendererText -notmatch 'QcfDynamicFonts.ensurePageLoaded') {
+        throw 'Could not add the on-demand QCF page font loader.'
+    }
+}
+# The dynamically registered font family has no package namespace.
+$qcfRendererText = $qcfRendererText.Replace("package: 'qcf_quran',", '')
+Write-Utf8NoBom $pageRendererSource $qcfRendererText
 
 # Switch the application to the freshly patched local package.
 $pubspecText = Get-Content -LiteralPath $pubspecPath -Raw -Encoding UTF8

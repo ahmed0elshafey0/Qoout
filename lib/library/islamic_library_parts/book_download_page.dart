@@ -18,6 +18,10 @@ class _DownloadsState extends State<BookDownloadPage> {
   Set<String> installed = {};
   List<Map<String, dynamic>> cachedBooks = [];
   String query = '';
+  String _normalizedQuery = '';
+  List<Map<String, dynamic>>? _filteredRows;
+  final _searchText = <String, String>{};
+  Timer? _metadataRefresh;
   String? error;
   bool busy = true;
   MetadataLoadQueue? _metadataQueue;
@@ -36,14 +40,16 @@ class _DownloadsState extends State<BookDownloadPage> {
   @override
   void dispose() {
     _metadataQueue?.dispose();
+    _metadataRefresh?.cancel();
     store.removeListener(changed);
     super.dispose();
   }
 
   Future<void> load({bool refresh = false}) async {
     _metadataQueue?.dispose();
+    _metadataRefresh?.cancel();
+    _metadataRefresh = null;
     final generation = ++_loadGeneration;
-    cachedBooks.clear();
     setState(() {
       busy = true;
       error = null;
@@ -55,39 +61,49 @@ class _DownloadsState extends State<BookDownloadPage> {
           .map((r) => Map<String, dynamic>.from(r))
           .toList();
       final local = await store.installed();
-      if (widget.path == _base) {
-        cachedBooks = await (await store.cache).catalog();
-      }
+      final catalog = widget.path == _base
+          ? await (await store.cache).catalog()
+          : <Map<String, dynamic>>[];
       if (!mounted || generation != _loadGeneration) return;
-      if (mounted)
-        setState(() {
-          rows = r;
-          installed = local.map((b) => b['path'] as String).toSet();
-          busy = false;
-        });
+      setState(() {
+        rows = r;
+        cachedBooks = [
+          for (final book in catalog)
+            <String, dynamic>{
+              ...book,
+              'path': book['_catalog_path'],
+              'type': 'book',
+            },
+        ];
+        _searchText.clear();
+        _filteredRows = null;
+        installed = local.map((b) => b['path'] as String).toSet();
+        busy = false;
+      });
       if (widget.path != _base && mounted && generation == _loadGeneration) {
         _metadataQueue = MetadataLoadQueue(
           (path) => _loadBookMetadata(path, generation, refresh),
           onChanged: () {
-            if (mounted && generation == _loadGeneration) setState(() {});
+            if (mounted && generation == _loadGeneration) {
+              _queueMetadataRefresh();
+            }
           },
         );
         _metadataQueue!.prioritize(_matchesQuery);
         _metadataQueue!.start(r.map((b) => b['path'] as String));
       }
     } catch (e) {
-      if (mounted && generation == _loadGeneration)
+      if (mounted && generation == _loadGeneration) {
         setState(() {
           error = '$e';
           busy = false;
         });
+      }
     }
   }
 
-  bool _matchesQuery(String path, [String? searchQuery]) {
-    final words = normalizeBookSearch(
-      searchQuery ?? query,
-    ).split(' ').where((s) => s.isNotEmpty).toList();
+  bool _matchesQuery(String path) {
+    final words = _normalizedQuery.split(' ').where((s) => s.isNotEmpty);
     if (words.isEmpty) return false;
     final m = metadata[path];
     final text = normalizeBookSearch(
@@ -97,8 +113,19 @@ class _DownloadsState extends State<BookDownloadPage> {
   }
 
   void _onQueryChanged(String value) {
-    setState(() => query = value);
-    _metadataQueue?.prioritize((path) => _matchesQuery(path, value));
+    setState(() {
+      query = value;
+      _normalizedQuery = normalizeBookSearch(value);
+      _filteredRows = null;
+    });
+    _metadataQueue?.prioritize(_matchesQuery);
+  }
+
+  void _queueMetadataRefresh() {
+    _metadataRefresh ??= Timer(const Duration(milliseconds: 100), () {
+      _metadataRefresh = null;
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _loadBookMetadata(
@@ -112,7 +139,9 @@ class _DownloadsState extends State<BookDownloadPage> {
     if (!mounted || generation != _loadGeneration) return;
     // Publish the author as soon as it arrives; do not hide it behind the manifest.
     metadata[path] = m;
-    setState(() {});
+    _searchText.remove(path);
+    _filteredRows = null;
+    _queueMetadataRefresh();
     final manifest = Map<String, dynamic>.from(
       await store.cached('$path/manifest.json', refresh: refresh),
     );
@@ -122,7 +151,7 @@ class _DownloadsState extends State<BookDownloadPage> {
       0,
       (n, f) => n + (f['bytes'] as num).toInt(),
     );
-    setState(() => metadata[path] = m);
+    _queueMetadataRefresh();
   }
 
   Future<void> details(String path, Map<String, dynamic> m) async {
@@ -151,11 +180,9 @@ class _DownloadsState extends State<BookDownloadPage> {
                     color: colors.primary.withValues(alpha: .07),
                     borderRadius: BorderRadius.circular(22),
                   ),
-                  child: Icon(
-                    Icons.auto_stories_outlined,
-                    size: 42,
-                    color: colors.primary,
-                  ),
+                  child: shamelaBookCategoryGlyph(
+                    path, color: colors.primary, size: 42,
+                  ) ?? Icon(Icons.auto_stories_outlined, size: 42, color: colors.primary),
                 ),
                 const SizedBox(height: 20),
                 Text(
@@ -242,7 +269,7 @@ class _DownloadsState extends State<BookDownloadPage> {
       installed.add(path);
       if (mounted) setState(() {});
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -250,39 +277,34 @@ class _DownloadsState extends State<BookDownloadPage> {
             ),
           ),
         );
+      }
       debugPrint('Book download failed: $e');
     }
   }
 
-  List<Map<String, dynamic>> get visibleRows =>
-      widget.path == _base && query.isNotEmpty
-      ? cachedBooks
-            .map(
-              (m) => <String, dynamic>{
-                'path': m['_catalog_path'],
-                'type': 'book',
-                ...m,
-              },
-            )
-            .toList()
-      : rows;
+  List<Map<String, dynamic>> _filterRows() {
+    final source = widget.path == _base && query.isNotEmpty ? cachedBooks : rows;
+    if (_normalizedQuery.isEmpty) return source;
+    return _filteredRows ??= source.where((row) {
+      final path = row['path'] as String;
+      final text = _searchText.putIfAbsent(path, () {
+        final book = metadata[path] ?? row;
+        final title = book['title_ar'] ??
+            path
+                .split('/')
+                .last
+                .replaceFirst(RegExp(r'^\d+__'), '')
+                .replaceAll('-', ' ');
+        return normalizeBookSearch('$title ${book['main_author_name_ar'] ?? ''}');
+      });
+      return text.contains(_normalizedQuery);
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final categories = widget.path == _base && query.isEmpty;
-    final filtered = visibleRows.where((row) {
-      final m = metadata[row['path']] ?? row;
-      final title =
-          m['title_ar'] ??
-          row['path']
-              .toString()
-              .split('/')
-              .last
-              .replaceFirst(RegExp(r'^\d+__'), '')
-              .replaceAll('-', ' ');
-      return normalizeBookSearch(
-        '$title ${m['main_author_name_ar'] ?? ''}',
-      ).contains(normalizeBookSearch(query));
-    }).toList();
+    final filtered = _filterRows();
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
@@ -328,10 +350,11 @@ class _DownloadsState extends State<BookDownloadPage> {
                         LibraryBanner(
                           title: widget.path == _base
                               ? 'اكتشف مكتبتك'
-                              : '${widget.title}',
+                              : widget.title,
                           subtitle: widget.path == _base
                               ? 'اختر مجالًا يهمك، وحمّل الكتب لتقرأها أينما كنت.'
                               : '${rows.length} كتاب في هذا التصنيف • اختر كتابًا لعرض تفاصيله',
+                          islamIcon: shamelaCategoryIslamIcon(widget.path),
                           icon: widget.path == _base
                               ? Icons.explore_outlined
                               : Icons.folder_copy_outlined,
@@ -412,8 +435,8 @@ class _DownloadsState extends State<BookDownloadPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                    shamelaCategoryIcon(path),
+                                  shamelaCategoryGlyph(
+                                    path,
                                     color: colors.primary,
                                     size: 28,
                                   ),
@@ -473,6 +496,7 @@ class _DownloadsState extends State<BookDownloadPage> {
                         final failed = _metadataQueue?.hasFailed(path) ?? false;
                         return LibraryBookCard(
                           plainIcon: true,
+                          bookPath: path,
                           title: title,
                           author: m?['main_author_name_ar'] ?? '',
                           details: failed

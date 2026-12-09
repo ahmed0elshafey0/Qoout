@@ -62,6 +62,11 @@ delete oldClient.timezoneId;
 assert.equal(post(oldClient).success, true);
 assert.match(sent[2].body, /غير معروف/);
 
+const longMessage = 'ت'.repeat(24999) + '🌙';
+assert.equal(post({ ...valid, message: longMessage }).success, true);
+assert.ok(sent.at(-1).body.includes(longMessage));
+assert.ok(sent.at(-1).htmlBody.includes(longMessage));
+
 const beforeHoneypot = sent.length;
 assert.equal(post({ ...valid, website: 'spam' }).success, true);
 assert.equal(sent.length, beforeHoneypot);

@@ -1,0 +1,94 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_date_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:layoutDirection="ltr"
+    android:background="@drawable/qoout_widget_date_background"
+    android:paddingHorizontal="9dp"
+    android:paddingVertical="5dp">
+    <ImageView
+        android:id="@+id/widget_date_weekday"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="4"
+        android:layout_marginHorizontal="28dp"
+        android:layout_marginBottom="11dp"
+        android:scaleType="fitCenter"
+        android:contentDescription="الجمعة"
+        android:src="@drawable/qoout_weekday_friday" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="5"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <TextView
+                android:id="@+id/widget_date_hijri_day"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:fontFamily="sans-serif-medium"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp"
+                android:autoSizeMaxTextSize="29sp"
+                android:autoSizeStepGranularity="1sp"
+                android:textSize="26sp"
+                android:textColor="#FFFFFF"
+                android:text="١٧" />
+            <ImageView
+                android:id="@+id/widget_date_hijri_month"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scaleType="fitCenter"
+                android:contentDescription="جمادى الآخرة"
+                android:src="@drawable/qoout_month_h06" />
+        </LinearLayout>
+        <ImageView
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:importantForAccessibility="no"
+            android:background="@drawable/qoout_widget_date_divider" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <ImageView
+                android:id="@+id/widget_date_gregorian_month"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:scaleType="fitCenter"
+                android:contentDescription="نوفمبر"
+                android:src="@drawable/qoout_month_g11" />
+            <TextView
+                android:id="@+id/widget_date_gregorian_day"
+                android:layout_width="40dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:fontFamily="sans-serif-medium"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp"
+                android:autoSizeMaxTextSize="29sp"
+                android:autoSizeStepGranularity="1sp"
+                android:textSize="26sp"
+                android:textColor="#FFFFFF"
+                android:text="٢٧" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

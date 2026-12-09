@@ -1,0 +1,27 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_next_prayer_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="4dp"
+    android:background="@drawable/qoout_widget_date_background">
+
+    <ImageView
+        android:id="@+id/widget_next_prayer_art"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/widget_next_prayer_message"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:textDirection="rtl"
+        android:maxLines="2"
+        android:text="افتح قُوت لتحديث مواقيت الصلاة"
+        android:textColor="#FFFFFF"
+        android:fontFamily="@font/cairo"
+        android:textSize="14sp" />
+</FrameLayout>

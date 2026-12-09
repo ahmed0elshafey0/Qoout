@@ -9,7 +9,8 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  static const int _permissionsPageIndex = 4;
+  static const int _permissionsPageIndex = 2;
+  static const int _pageCount = _permissionsPageIndex + 1;
 
   final PageController _controller = PageController();
   final GlobalKey<_OnboardingPermissionsPageState> _permissionsKey =
@@ -104,7 +105,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             width: 112,
             height: 112,
             decoration: BoxDecoration(
-              color: const Color(0xFFE9F2EC),
+              color: appPalette.icon.withValues(alpha: .12),
               borderRadius: BorderRadius.circular(34),
             ),
             child: Icon(icon, size: 58, color: appPalette.icon),
@@ -205,20 +206,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   physics: _page == _permissionsPageIndex
                       ? const NeverScrollableScrollPhysics()
                       : const PageScrollPhysics(),
-                  itemCount: 5,
+                  itemCount: _pageCount,
                   onPageChanged: (value) => setState(() => _page = value),
                   itemBuilder: (context, index) {
                     if (index == _permissionsPageIndex) {
                       return _OnboardingPermissionsPage(key: _permissionsKey);
                     }
-                    return _buildFeaturePageByIndex(context, index);
+                    return _buildFeaturePageByIndex(index);
                   },
                 ),
               ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
-                  5,
+                  _pageCount,
                   (index) => AnimatedContainer(
                     duration: const Duration(milliseconds: 220),
                     margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -266,107 +267,61 @@ class _OnboardingPageState extends State<OnboardingPage> {
     );
   }
 
-  Widget _buildFeaturePageByIndex(BuildContext context, int index) {
-    switch (index) {
-      case 0:
-        return _featurePage(
-          icon: Icons.wb_sunny_outlined,
-          titleAr: 'أذكارك في روتين يومك',
-          titleEn: 'Dhikr in your daily routine',
-          descriptionAr:
-              'اجعل الذكر رفيق يومك، وتصفّح الأذكار في تجربة بسيطة ومريحة.',
-          descriptionEn:
-              'Make remembrance part of your day with a calm and simple experience.',
-          features: [
-            (
-              Icons.wb_sunny_outlined,
-              'أذكار الصباح والمساء',
-              'Morning and evening adhkar',
-            ),
-            (
-              Icons.menu_book_outlined,
-              'أذكار من السنة وأذكار ما بعد الصلاة',
-              'Sunnah and after-prayer adhkar',
-            ),
-            (
-              Icons.edit_note_rounded,
-              'أضف أذكارك الخاصة وتابع تقدمك',
-              'Add your own adhkar and track your progress',
-            ),
-          ],
-        );
-      case 1:
-        return _featurePage(
-          icon: Icons.auto_stories_rounded,
-          titleAr: 'الحديث والدعاء',
-          titleEn: 'Hadith and duas',
-          descriptionAr:
-              'مكتبة للأحاديث النبوية وشروحها، ومكتبة أدعية مرتبة في أبواب تسهّل عليك الوصول لما تبحث عنه.',
-          descriptionEn:
-              'Explore Prophetic hadiths and their explanations, alongside a dua library organized into helpful chapters.',
-          features: [
-            (
-              Icons.menu_book_rounded,
-              'تصفّح الأحاديث وابحث داخل الكتب',
-              'Browse hadiths and search within books',
-            ),
-            (
-              Icons.favorite_border_rounded,
-              'اكتشف الأدعية حسب الأبواب وابحث عنها',
-              'Explore duas by chapter and search them',
-            ),
-          ],
-        );
-      case 2:
-        return _featurePage(
-          icon: Icons.mosque_rounded,
-          titleAr: 'القبلة ومواقيت الصلاة',
-          titleEn: 'Qibla and prayer times',
-          descriptionAr:
-              'اعرف اتجاه القبلة ومواقيت الصلاة حسب موقعك، مع إمكانية ضبط فروق التوقيت يدويًا.',
-          descriptionEn:
-              'Find the Qibla and local prayer times, with optional manual minute adjustments.',
-          features: [
-            (
-              Icons.explore_rounded,
-              'اتجاه القبلة باستخدام مستشعرات الهاتف',
-              'Qibla direction using your phone sensors',
-            ),
-            (
-              Icons.schedule_rounded,
-              'مواقيت الصلاة والتنبيه المرتبط بها',
-              'Prayer times and related reminders',
-            ),
-          ],
-        );
-      default:
-        return _featurePage(
-          icon: Icons.tune_rounded,
-          titleAr: 'تجربة تناسبك',
-          titleEn: 'An experience made for you',
-          descriptionAr:
-              'اختر العربية أو الإنجليزية، وبدّل بين الوضع الفاتح والليلي، واضبط التنبيهات بالطريقة التي تناسب يومك.',
-          descriptionEn:
-              'Choose Arabic or English, switch between light and dark themes, and tailor reminders to your day.',
-          features: [
-            (
-              Icons.language_rounded,
-              'واجهة عربية وإنجليزية',
-              'Arabic and English interface',
-            ),
-            (
-              Icons.dark_mode_outlined,
-              'وضع فاتح ووضع ليلي',
-              'Light and dark themes',
-            ),
-            (
-              Icons.notifications_active_outlined,
-              'تنبيهات قابلة للتخصيص',
-              'Customizable reminders',
-            ),
-          ],
-        );
+  Widget _buildFeaturePageByIndex(int index) {
+    if (index == 0) {
+      return _featurePage(
+        icon: Icons.auto_stories_rounded,
+        titleAr: 'القرآن والأذكار',
+        titleEn: 'Quran and adhkar',
+        descriptionAr:
+            'اقرأ القرآن واستمع إلى التلاوة، وتصفّح الأذكار والأحاديث والأدعية في قُوت.',
+        descriptionEn:
+            'Read and listen to the Quran, and explore adhkar, hadiths, and duas in Qoout.',
+        features: const [
+          (
+            Icons.menu_book_outlined,
+            'المصحف والتفسير وعلوم الآية',
+            'Mushaf, tafsir, and ayah sciences',
+          ),
+          (
+            Icons.wb_sunny_outlined,
+            'أذكار الصباح والمساء وما بعد الصلاة',
+            'Morning, evening, and after-prayer adhkar',
+          ),
+          (
+            Icons.favorite_border_rounded,
+            'الحديث والأدعية والمكتبة',
+            'Hadith, duas, and the library',
+          ),
+        ],
+      );
     }
+    return _featurePage(
+      icon: Icons.mosque_rounded,
+      titleAr: 'الصلاة والقبلة',
+      titleEn: 'Prayer and Qibla',
+      descriptionAr:
+          'اعرف مواقيت الصلاة حسب موقعك واتجاه القبلة، واضبط الأذان والتذكيرات حسب يومك.',
+      descriptionEn:
+          'Find local prayer times and the Qibla, and set the adhan and reminders for your day.',
+      features: const [
+        (
+          Icons.schedule_rounded,
+          'مواقيت الصلاة حسب موقعك',
+          'Prayer times for your location',
+        ),
+        (
+          Icons.explore_rounded,
+          'اتجاه القبلة',
+          'Qibla direction',
+        ),
+        (
+          Icons.notifications_active_outlined,
+          'الأذان وتنبيهات الصلاة والإقامة',
+          'Adhan, prayer reminders, and iqama',
+        ),
+      ],
+    );
   }
 }
 
@@ -546,10 +501,29 @@ class _OnboardingPermissionsPageState extends State<_OnboardingPermissionsPage>
   }
 
   Future<void> _openBackgroundSettings() async {
-    await _run(
-      'background',
-      () => _channel.invokeMethod<void>('openAppBatterySettings'),
-    );
+    await _run('background', () async {
+      // Ask Android directly for the battery-optimization exemption first; the
+      // plain settings page is only the fallback when it is already granted.
+      if (_status['batteryOptimizationExempt'] != true) {
+        await _channel.invokeMethod<void>('requestIgnoreBatteryOptimization');
+      } else {
+        await _channel.invokeMethod<void>('openAppBatterySettings');
+      }
+    });
+  }
+
+  Future<void> _openAutostartSettings() async {
+    await _run('autostart', () async {
+      final opened = await _channel.invokeMethod<bool>('openAutostartSettings');
+      if (opened == true || !mounted) return;
+      setState(() => _status = {..._status, 'autostartSettingsAvailable': false});
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr(
+          'إعداد التشغيل التلقائي غير متاح على هذا الهاتف.',
+          'Auto-start settings are unavailable on this device.',
+        )),
+      ));
+    });
   }
 
   Widget _permissionCard({
@@ -559,7 +533,7 @@ class _OnboardingPermissionsPageState extends State<_OnboardingPermissionsPage>
     required String titleEn,
     required String detailAr,
     required String detailEn,
-    required bool enabled,
+    required bool? enabled,
     required String actionAr,
     required String actionEn,
     required VoidCallback onAction,
@@ -603,10 +577,11 @@ class _OnboardingPermissionsPageState extends State<_OnboardingPermissionsPage>
                     ],
                   ),
                 ),
-                Checkbox(
-                  value: enabled,
-                  onChanged: enabled ? null : (_) => onAction(),
-                ),
+                if (enabled != null)
+                  Checkbox(
+                    value: enabled,
+                    onChanged: enabled ? null : (_) => onAction(),
+                  ),
               ],
             ),
             Align(
@@ -620,7 +595,7 @@ class _OnboardingPermissionsPageState extends State<_OnboardingPermissionsPage>
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : Icon(
-                        enabled
+                        enabled != false
                             ? Icons.settings_outlined
                             : Icons.check_circle_outline_rounded,
                         size: 17,
@@ -741,9 +716,9 @@ class _OnboardingPermissionsPageState extends State<_OnboardingPermissionsPage>
             titleAr: 'السماح بالعمل في الخلفية',
             titleEn: 'Allow background operation',
             detailAr:
-                'افتح إعدادات البطارية واجعل قُوت بلا قيود، وفعّل التشغيل التلقائي إن كان متاحًا في هاتفك.',
+                'افتح إعدادات البطارية واجعل قُوت بلا قيود.',
             detailEn:
-                'Open battery settings, set Qoout to Unrestricted, and enable Auto-start if your phone offers it.',
+                'Open battery settings and set Qoout to Unrestricted.',
             enabled: _backgroundReady,
             actionAr: _backgroundReady
                 ? 'مراجعة إعدادات البطارية'
@@ -753,19 +728,21 @@ class _OnboardingPermissionsPageState extends State<_OnboardingPermissionsPage>
                 : 'Open battery settings',
             onAction: _openBackgroundSettings,
           ),
-          const SizedBox(height: 8),
-          Text(
-            tr(
-              'ملاحظة: بعض الهواتف، مثل أجهزة شاومي، تحتوي على إعداد مستقل للتشغيل التلقائي. لا يستطيع التطبيق تغييره بنفسه؛ فعّله يدويًا إذا ظهر ضمن إعدادات البطارية أو التطبيقات.',
-              'Note: Some phones, including Xiaomi devices, have a separate Auto-start setting. The app cannot change it directly; enable it manually if it appears in battery or app settings.',
+          if (_status['autostartSettingsAvailable'] == true)
+            _permissionCard(
+              keyName: 'autostart',
+              icon: Icons.restart_alt_rounded,
+              titleAr: 'التشغيل التلقائي (Autostart)',
+              titleEn: 'Auto-start',
+              detailAr:
+                  'إعداد اختياري. راجعه لو الأذان أو تنبيهات الأذكار بتتأخر أو بتتوقف بعد إغلاق التطبيق.',
+              detailEn:
+                  'Optional. Review this setting if adhan or dhikr reminders are delayed or stop after you close the app.',
+              enabled: null,
+              actionAr: 'فتح التشغيل التلقائي',
+              actionEn: 'Open Auto-start',
+              onAction: _openAutostartSettings,
             ),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: colors.onSurfaceVariant,
-              fontSize: 11,
-              height: 1.55,
-            ),
-          ),
         ],
       ),
     );

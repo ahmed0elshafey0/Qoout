@@ -1,53 +1,113 @@
-# قُوت — Qoout 1.6.79+313
+# Qoout | قُوت
 
-تطبيق Flutter وAndroid للقرآن والأذكار والصلاة والمكتبة الإسلامية.
+[English](#english) · [العربية](#العربية)
 
-## ويدجت مواقيت الصلاة والموقع
+## English
 
-- بعد تثبيت التحديث، افتح قُوت مرة واحدة لتهيئة مواقيت الويدجت. اضغط مطولًا على شاشة Android الرئيسية ثم أضف **قُوت - مواقيت الصلاة**.
-- حجم الويدجت الافتراضي ٤×٢ عند إضافتها، ويمكن تكبيرها حسب مشغّل الشاشة الرئيسية.
-- ارتفاع شريط العدّاد 45dp بحواف نصف قطرها 12dp. يعرض ويدجت المواقيت نصوصه مباشرة بخط أندرويد. يتمركز العدّاد رأسيًا في الشريط وبنفس حجم اسم الصلاة (16sp). العدّاد بالأرقام «ساعات:دقائق»، ويصبح الشريط أحمر عند دخول مدة اقتراب الصلاة المحفوظة. الضحى معروض بعد الشروق بـ20 دقيقة، وأوقات الليل محسوبة من المغرب إلى فجر اليوم التالي.
-- في **المزيد ← إعدادات الموقع** يمكنك اختيار الدولة ثم المنطقة من القائمة المضمّنة دون إنترنت. يستمر حساب المواقيت من آخر إحداثيات محفوظة عند تعذّر تحديث الموقع. عند توفر إشارة GPS يمكن الحصول على الإحداثيات دون اتصال؛ عند تعذّر معرفة اسم المدينة تظهر الإحداثيات.
+Qoout is an Islamic app for Android that brings the Quran, recitations, daily adhkar, prayer times, and an Islamic library together. It is built with Flutter and Dart, with native Kotlin components for notifications and home screen widgets.
 
-## المظهر
+**Version 1.6.79** · [Download for Android (APK)](https://github.com/ahmed0elshafey0/Qoout/releases/download/Qoout_v1_6_79/Qoout_v1_6_79.apk) · [All releases](https://github.com/ahmed0elshafey0/Qoout/releases)
 
-يجمع كارت **المظهر** اتباع مظهر الهاتف، والاختيار اليدوي بين الفاتح والداكن عند إيقاف الاتباع، والألوان المميزة. لكل وضع إعداد مستقل. الخياران الجاهزان هما الأخضر والأزرق (#346782). يبدأ المظهر الداكن بالأزرق عند غياب اختيار محفوظ. ينتقل اختيار السماوي الجاهز السابق إلى الأزرق، والسماوي (#00B8B8) متاح ضمن الألوان المخصصة للداكن. يتحول اختيار الذهبي القديم إلى الأزرق. شعار قُوت في الرئيسية أبيض، وخلفيته تتبع لون الأيقونات. يظهر **لون مخصص** بجانب اللونين الافتراضيين في السطر نفسه. يعرض عشر درجات مقترحة للمظهر الحالي. من **اختيار لون آخر** يمكنك ضبط درجة اللون والتشبّع والإضاءة أو إدخال رمز HEX.
+### Features
 
-كارت مواقيت الصلاة يتلوّن حسب المظهر. أيقونة قُوت في مشغّل أندرويد تستخدم الألوان الافتراضية والمقترحة، أو أقرب درجة متوفرة للون HEX. ظهور الأيقونة الجديدة يعتمد على تحديث مشغّل الشاشة الرئيسية.
+| Section | What you can do |
+| --- | --- |
+| **Quran reader** | Read in the Madinah Mushaf layout, search verses, resume from your last position, save bookmarks and favorite verses, and plan a complete Quran reading (khatmah). |
+| **Recitation and tafsir** | Listen to multiple reciters, download surah audio and tafsir, and explore verse-by-verse topics such as tajweed, Arabic grammar, and vocabulary. |
+| **Prayer and qibla** | Calculate prayer times for your location, find the qibla direction, and configure adhan, pre-prayer, and iqama reminders. |
+| **Adhkar and hadith** | Read morning, evening, Sunnah, and post-prayer adhkar, set reminders to send blessings upon the Prophet ﷺ, use a tasbeeh counter, and read the daily hadith. |
+| **Library and radio** | Download books for offline reading and listen to Cairo Quran Radio and other Islamic stations. |
+| **Daily tools** | Use the zakat calculator and Hijri and Gregorian calendars, add home screen widgets for prayer times, the date, and daily hadith, and customize the app theme and colors. |
 
-## شكل الأرقام
+### Offline use
 
-من **المزيد ← الإعدادات ← شكل الأرقام**، اختر الأرقام العربية «123» أو الهندية «١٢٣». الاختيار الافتراضي «123»، ويتطبّق على النصوص التي يعرضها التطبيق وويدجتاته. أرقام الآيات المرسومة ضمن خط المصحف وعناصر النظام تحتفظ بطريقة عرضها الأصلية.
+When you first open the Quran reader, Qoout offers to download the page fonts. You can pause the download and resume it later. Once installed, you can read the Quran offline and access the books, tafsir, surah audio, and verse reference material you have downloaded. Live radio requires an internet connection.
 
-## الأذكار العامة
+From **Share Qoout**, select the downloads you want to transfer. On the other device, open **Import Qoout files** to add them to the app.
 
-فعّل **الأذكار العامة** من صفحة الإشعارات في Android. يظهر تحتها خيار **نطق الذكر في الإشعار**. عند تفعيله يُشغّل التطبيق تسجيل الذكر المرفق بالإشعار. عند إغلاقه يستخدم الإشعار العادي. يبدأ الخيار مغلقًا. يعمل تبديل النطق على المواعيد المجدولة في هذا الإصدار. افتح التطبيق مرة بعد تثبيت التحديث لتحديث قائمة الأذكار القديمة.
+### Build on Windows
 
-تستخدم الأذكار العامة 11 ذكرًا، وتستمر وفق فترة التنبيهات المحددة ووقت الهدوء حول الصلاة. إذا غاب ملف الذكر، يظهر الإشعار العادي.
+1. Set up Git, Flutter, and the Android SDK, then run `flutter doctor` to check your setup.
+2. Clone the repository and open the folder containing `pubspec.yaml`.
 
-## تنزيل ملفات الصوت
+   ```powershell
+   git clone https://github.com/ahmed0elshafey0/Qoout.git
+   cd Qoout
+   ```
 
-تُنزّل حزمة الأذان والإقامة والتذكيرات تلقائيًا في الخلفية عند وجود اتصال بالإنترنت، ويمكن بدء التنزيل من بطاقة الإعدادات في شاشتي الأذان والإشعارات. تُستخدم الملفات المحفوظة من الإصدار الانتقالي 1.6.47 مباشرة، وكذلك تسجيلات الإشعارات التي حفظتها نسخ أقدم. عند غياب بعض التسجيلات، تُنزّل الحزمة وتُحفظ التسجيلات الناقصة فقط.
+3. Connect an Android phone or start an emulator, then run `.\run_debug.bat` to launch the debug build.
+4. Run `.\build_release.bat` to build a release APK. The script prepares the fonts and places the APK and update metadata in `release/`.
 
-## بناء Android على Windows
+> To update an existing installation, use the same signing key and keep it outside the repository. Publish the update metadata that matches the APK so Qoout can verify its checksum before installation.
 
-1. فكّ الضغط في مجلد جديد وأكمل إعداد Flutter وAndroid SDK على جهاز البناء.
-2. استخدم نفس مفتاح التوقيع للإبقاء على إمكانية تحديث النسخة المثبتة. احتفظ بمفتاح التوقيع ونسخته الاحتياطية خارج ملف المصدر عند المشاركة.
-3. شغّل `run_debug.bat` للتطوير أو `build_release.bat` للإصدار. تجهز السكربتات محرّك عرض المصحف والخطوط قبل البناء.
-4. بعد بناء الإصدار، استخدم `release/Qoout.apk` و`release/qoout_update.json` الناتجين من نفس البناء. راجع `apkUrl` قبل نشر ملف التحديث. سكربت البناء يحسب بصمة APK تلقائيًا.
-5. عند تعطل بناء AOT، استخدم `build_release_arm64_only.bat` للتشخيص على جهاز ARM64 أو شارك سجل Flutter المفصّل.
+### Project structure
 
-## التحقق على الهاتف
+- `lib/` contains the Flutter interface and app logic.
+- `android/` contains native Android components for features such as notifications and widgets.
+- `assets/` contains bundled icons, fonts, and data.
+- `test/` contains the project tests.
 
-- فعّل الأذكار العامة وجرّب إشعارًا قبل تفعيل النطق وبعده، ثم بعد إغلاقه. جرّب والهاتف مقفل وفي الوضع الصامت.
-- جرّب معاينة أصوات الصلاة على النبي، وأصوات الأذان واقتراب الصلاة والجمعة والإقامة.
-- لتحليل تأخر التنبيهات استخدم صفحة التشخيص أو `capture_alarms_while_locked.bat` قبل فتح التطبيق.
+### Report an issue
 
-## مراجع الصيانة
+Include the Qoout version, Android version, device model, and steps to reproduce the issue. [Open a GitHub issue](https://github.com/ahmed0elshafey0/Qoout/issues).
 
-- راجع `AUDIO_VALIDATION.json` لتوثيق تصحيحات توقيت التلاوات، و`TAFSIR_VALIDATION.json` لفحص بيانات التفسير.
-- يشغّل `tool/quality_check.ps1` فحوص المشروع. ينشئ `tool/make_source_zip.ps1` حزمة مصدر ويستبعد المفاتيح ومخرجات البناء. يُستخدم الخيار `-Light` لاستبعاد التسجيلات والخطوط.
+### Developer
 
-## تنزيل خطوط المصحف
+**Ahmed Elshafey** · [GitHub](https://github.com/ahmed0elshafey0)
 
-خطوط صفحات المصحف تُنزّل عند فتح المصحف أول مرة. يعرض التطبيق خيار التنزيل أو التأجيل، ويحتفظ بالخطوط في مساحة التطبيق لتعمل دون إنترنت بعد اكتمال التنزيل. حجم الحزمة يقارب 54 ميجابايت، وتُنزّل مرة واحدة لكل تثبيت. بيانات النص والفهرس تبقى داخل التطبيق.
+---
+
+## العربية
+
+### قُوت
+
+تطبيق إسلامي لأندرويد يجمع المصحف والتلاوة والأذكار ومواقيت الصلاة والمكتبة الإسلامية في مكان واحد. بُني باستخدام Flutter وDart، مع مكوّنات Kotlin للتنبيهات وويدجت الشاشة الرئيسية.
+
+**الإصدار 1.6.79** · [تحميل التطبيق لأندرويد (APK)](https://github.com/ahmed0elshafey0/Qoout/releases/download/Qoout_v1_6_79/Qoout_v1_6_79.apk) · [كل الإصدارات](https://github.com/ahmed0elshafey0/Qoout/releases)
+
+### المزايا
+
+| القسم | ما يتيحه التطبيق |
+| --- | --- |
+| **المصحف** | قراءة بصفحات مصحف المدينة، والبحث في الآيات، وحفظ آخر موضع للقراءة، وإضافة فواصل وآيات مفضّلة، وتنظيم الختمة. |
+| **التلاوة والتفسير** | الاستماع لعدد من القرّاء، وتنزيل السور والتفاسير، والوصول إلى علوم الآية مثل التجويد والإعراب والمفردات. |
+| **الصلاة والقبلة** | حساب المواقيت حسب الموقع، وتحديد اتجاه القبلة، وإعداد الأذان وتنبيهات اقتراب الصلاة والإقامة. |
+| **الأذكار والحديث** | أذكار الصباح والمساء، وأذكار من السنة وبعد الصلاة، وتنبيهات الصلاة على النبي ﷺ، وعداد تسبيح، وحديث اليوم. |
+| **المكتبة والراديو** | تنزيل الكتب وقراءتها دون إنترنت، والاستماع إلى إذاعة القرآن الكريم من القاهرة ومحطات إسلامية أخرى. |
+| **أدوات يومية** | حاسبة الزكاة، وتقويم هجري وميلادي، وويدجت لمواقيت الصلاة والتاريخ وحديث اليوم، وتخصيص المظهر والألوان. |
+
+### الاستخدام دون إنترنت
+
+عند فتح المصحف أول مرة، يتيح قُوت تنزيل خطوط الصفحات. تقدر توقف التنزيل مؤقتًا وتستكمله لاحقًا. بعد اكتمال التنزيل، تقدر تقرأ المصحف وتفتح الكتب والتفاسير والسور وملفات علوم الآية اللي نزّلتها. بث الراديو يحتاج اتصالًا بالإنترنت.
+
+من شاشة **مشاركة قُوت** تقدر تختار تنزيلاتك وتنقلها إلى جهاز آخر باستخدام خيار **استيراد ملفات قُوت**.
+
+### تشغيل المشروع على Windows
+
+1. جهّز Git وFlutter وAndroid SDK، وتحقق من إعدادها باستخدام `flutter doctor`.
+2. انسخ المستودع وافتح مجلد المشروع الذي يحتوي على `pubspec.yaml`.
+
+   ```powershell
+   git clone https://github.com/ahmed0elshafey0/Qoout.git
+   cd Qoout
+   ```
+
+3. وصّل هاتف أندرويد أو شغّل المحاكي، ثم نفّذ `.\run_debug.bat` لتشغيل نسخة التطوير.
+4. لتجهيز إصدار APK عبر سكربت المشروع، نفّذ `.\build_release.bat`. السكربت يجهّز الخطوط ويُخرج ملف التطبيق وملف التحديث في مجلد `release/`.
+
+> عند نشر تحديث لنسخة مثبتة بالفعل، استخدم مفتاح التوقيع الخاص بتلك النسخة واحتفظ به خارج المستودع. انشر ملف التحديث المطابق لملف APK المرفوع، لأن قُوت يتحقق من بصمته قبل التثبيت.
+
+### بنية المشروع
+
+- `lib/` يحتوي على واجهات Flutter ومنطق التطبيق.
+- `android/` يحتوي على مكوّنات Android، ومنها التنبيهات والويدجت.
+- `assets/` يحتوي على الأيقونات والخطوط والبيانات المضمّنة.
+- `test/` يحتوي على اختبارات المشروع.
+
+### الإبلاغ عن مشكلة
+
+اذكر إصدار قُوت وإصدار أندرويد وموديل الجهاز وخطوات ظهور المشكلة. [افتح بلاغًا في GitHub Issues](https://github.com/ahmed0elshafey0/Qoout/issues).
+
+### المطوّر
+
+**Ahmed Elshafey** · [GitHub](https://github.com/ahmed0elshafey0)
